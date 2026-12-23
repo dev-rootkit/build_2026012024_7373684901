@@ -1,16 +1,26 @@
 import Foundation
+import CryptoKit
 
 final class PairingRecordStore {
 
+    private struct AuthenticatedFile: Codable {
+        let payload: Data
+        let authenticationCode: Data
+    }
+
     private let fileURL: URL
     private let fileManager: FileManager
+    private let integrityKey: SymmetricKey
 
     init(
         fileURL: URL? = nil,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        keyStore: PairingIntegrityKeyStore =
+            PairingIntegrityKeyStore()
     ) throws {
 
         self.fileManager = fileManager
+        self.integrityKey = try keyStore.loadOrCreateKey()
 
         if let fileURL {
             self.fileURL = fileURL
@@ -46,13 +56,29 @@ final class PairingRecordStore {
             return []
         }
 
-        let data = try Data(contentsOf: fileURL)
+        let fileData = try Data(contentsOf: fileURL)
 
         do {
+            let authenticatedFile = try JSONDecoder().decode(
+                AuthenticatedFile.self,
+                from: fileData
+            )
+
+            guard HMAC<SHA256>.isValidAuthenticationCode(
+                authenticatedFile.authenticationCode,
+                authenticating: authenticatedFile.payload,
+                using: integrityKey
+            ) else {
+                throw EXTREMEError.backupIntegrityFailure
+            }
+
             return try JSONDecoder().decode(
                 [PairingRecord].self,
-                from: data
+                from: authenticatedFile.payload
             )
+
+        } catch let error as EXTREMEError {
+            throw error
         } catch {
             throw EXTREMEError.invalidConfiguration
         }
@@ -73,11 +99,23 @@ final class PairingRecordStore {
         }
 
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = [.sortedKeys]
 
-        let data = try encoder.encode(records)
+        let payload = try encoder.encode(records)
 
-        try data.write(
+        let authenticationCode = HMAC<SHA256>.authenticationCode(
+            for: payload,
+            using: integrityKey
+        )
+
+        let authenticatedFile = AuthenticatedFile(
+            payload: payload,
+            authenticationCode: Data(authenticationCode)
+        )
+
+        let fileData = try encoder.encode(authenticatedFile)
+
+        try fileData.write(
             to: fileURL,
             options: .atomic
         )
@@ -93,9 +131,22 @@ final class PairingRecordStore {
             $0.pairingID == pairingID
         }
 
-        let data = try JSONEncoder().encode(records)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
 
-        try data.write(
+        let payload = try encoder.encode(records)
+
+        let authenticationCode = HMAC<SHA256>.authenticationCode(
+            for: payload,
+            using: integrityKey
+        )
+
+        let authenticatedFile = AuthenticatedFile(
+            payload: payload,
+            authenticationCode: Data(authenticationCode)
+        )
+
+        try encoder.encode(authenticatedFile).write(
             to: fileURL,
             options: .atomic
         )
