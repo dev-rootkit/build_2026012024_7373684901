@@ -11,8 +11,15 @@ final class PairingManagerTests: XCTestCase {
 
         let initiation = try manager.startInitiation()
 
-        XCTAssertEqual(initiation.invitation.publicKey.count, 32)
-        XCTAssertEqual(initiation.invitation.salt.count, 32)
+        XCTAssertEqual(
+            initiation.invitation.publicKey.count,
+            32
+        )
+
+        XCTAssertEqual(
+            initiation.invitation.salt.count,
+            32
+        )
 
         XCTAssertNoThrow(
             try initiation.invitation.validate()
@@ -42,7 +49,10 @@ final class PairingManagerTests: XCTestCase {
         let responderKey = responderResult.sharedKey
             .withUnsafeBytes { Data($0) }
 
-        XCTAssertEqual(initiatorKey, responderKey)
+        XCTAssertEqual(
+            initiatorKey,
+            responderKey
+        )
     }
 
     // MARK: - Duplicate Completion
@@ -70,6 +80,32 @@ final class PairingManagerTests: XCTestCase {
                 with: response
             )
         )
+    }
+
+    // MARK: - Invitation Replay
+
+    func testAcceptedInvitationCannotBeUsedAgain() throws {
+        let manager = try makePairingManager()
+        let initiation = try manager.startInitiation()
+
+        let firstResponder = try manager.createResponderSession(
+            from: initiation.invitation
+        )
+
+        _ = try firstResponder.complete()
+
+        let secondResponder = try manager.createResponderSession(
+            from: initiation.invitation
+        )
+
+        XCTAssertThrowsError(
+            try secondResponder.complete()
+        ) { error in
+            XCTAssertEqual(
+                error as? EXTREMEError,
+                EXTREMEError.pairingAlreadyUsed
+            )
+        }
     }
 
     // MARK: - Expiration
