@@ -2,56 +2,88 @@ import Foundation
 
 struct ManagedKey: Codable, Equatable {
 
+    let chatID: Int64
     let state: KeyState
     let fingerprint: String
 }
 
 final class KeyManager {
 
-    private(set) var keys: [String: ManagedKey] = [:]
+    private(set) var keys: [ChatKeyReference: ManagedKey] = [:]
 
     func addKey(_ key: ManagedKey) throws {
-        let id = key.state.keyID
+        let reference = try ChatKeyReference(
+            chatID: key.chatID,
+            keyID: key.state.keyID
+        )
 
-        guard !id.isEmpty,
-              keys[id] == nil else {
+        guard keys[reference] == nil else {
             throw EXTREMEError.invalidConfiguration
         }
 
-        keys[id] = key
+        keys[reference] = key
     }
 
-    func key(for id: String) throws -> ManagedKey {
-        guard let key = keys[id] else {
+    func key(
+        for chatID: Int64,
+        keyID: String
+    ) throws -> ManagedKey {
+
+        let reference = try ChatKeyReference(
+            chatID: chatID,
+            keyID: keyID
+        )
+
+        guard let key = keys[reference] else {
             throw EXTREMEError.keyNotFound
         }
 
         return key
     }
 
-    func canEncrypt(using id: String) -> Bool {
-        guard let key = keys[id] else {
+    func canEncrypt(
+        in chatID: Int64,
+        using keyID: String
+    ) -> Bool {
+
+        guard let key = try? key(
+            for: chatID,
+            keyID: keyID
+        ) else {
             return false
         }
 
         return key.state.canEncrypt
     }
 
-    func canDecrypt(using id: String) -> Bool {
-        guard let key = keys[id] else {
+    func canDecrypt(
+        in chatID: Int64,
+        using keyID: String
+    ) -> Bool {
+
+        guard let key = try? key(
+            for: chatID,
+            keyID: keyID
+        ) else {
             return false
         }
 
         return key.state.canDecrypt
     }
 
-    func archiveKey(_ id: String) throws {
-        guard var key = keys[id] else {
-            throw EXTREMEError.keyNotFound
-        }
+    func archiveKey(
+        in chatID: Int64,
+        keyID: String
+    ) throws {
 
-        guard key.state.lifecycle == .active else {
-            throw EXTREMEError.invalidConfiguration
+        let reference = try ChatKeyReference(
+            chatID: chatID,
+            keyID: keyID
+        )
+
+        guard var key = keys[reference],
+              key.state.lifecycle == .active else {
+            throw EXTREMEError.keyNotFound
         }
 
         var state = key.state
@@ -59,15 +91,25 @@ final class KeyManager {
         state.updatedAt = Date()
 
         key = ManagedKey(
+            chatID: chatID,
             state: state,
             fingerprint: key.fingerprint
         )
 
-        keys[id] = key
+        keys[reference] = key
     }
 
-    func revokeKey(_ id: String) throws {
-        guard var key = keys[id] else {
+    func revokeKey(
+        in chatID: Int64,
+        keyID: String
+    ) throws {
+
+        let reference = try ChatKeyReference(
+            chatID: chatID,
+            keyID: keyID
+        )
+
+        guard var key = keys[reference] else {
             throw EXTREMEError.keyNotFound
         }
 
@@ -76,10 +118,11 @@ final class KeyManager {
         state.updatedAt = Date()
 
         key = ManagedKey(
+            chatID: chatID,
             state: state,
             fingerprint: key.fingerprint
         )
 
-        keys[id] = key
+        keys[reference] = key
     }
 }
