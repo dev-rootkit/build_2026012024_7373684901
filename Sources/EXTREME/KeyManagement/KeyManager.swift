@@ -11,7 +11,10 @@ final class KeyManager {
 
     private(set) var keys: [ChatKeyReference: ManagedKey] = [:]
 
+    // MARK: - Add Key
+
     func addKey(_ key: ManagedKey) throws {
+
         let reference = try ChatKeyReference(
             chatID: key.chatID,
             keyID: key.state.keyID
@@ -23,6 +26,8 @@ final class KeyManager {
 
         keys[reference] = key
     }
+
+    // MARK: - Get Key
 
     func key(
         for chatID: Int64,
@@ -40,6 +45,8 @@ final class KeyManager {
 
         return key
     }
+
+    // MARK: - Permissions
 
     func canEncrypt(
         in chatID: Int64,
@@ -71,6 +78,42 @@ final class KeyManager {
         return key.state.canDecrypt
     }
 
+    // MARK: - Verification
+
+    func markVerified(
+        in chatID: Int64,
+        keyID: String
+    ) throws {
+
+        let reference = try ChatKeyReference(
+            chatID: chatID,
+            keyID: keyID
+        )
+
+        guard var key = keys[reference],
+              key.state.lifecycle == .active,
+              key.state.trust == .pending ||
+              key.state.trust == .paired else {
+
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        var state = key.state
+
+        state.trust = .verified
+        state.updatedAt = Date()
+
+        key = ManagedKey(
+            chatID: chatID,
+            state: state,
+            fingerprint: key.fingerprint
+        )
+
+        keys[reference] = key
+    }
+
+    // MARK: - Archive Key
+
     func archiveKey(
         in chatID: Int64,
         keyID: String
@@ -83,10 +126,12 @@ final class KeyManager {
 
         guard var key = keys[reference],
               key.state.lifecycle == .active else {
+
             throw EXTREMEError.keyNotFound
         }
 
         var state = key.state
+
         state.lifecycle = .archived
         state.updatedAt = Date()
 
@@ -98,6 +143,8 @@ final class KeyManager {
 
         keys[reference] = key
     }
+
+    // MARK: - Revoke Key
 
     func revokeKey(
         in chatID: Int64,
@@ -114,6 +161,7 @@ final class KeyManager {
         }
 
         var state = key.state
+
         state.lifecycle = .revoked
         state.updatedAt = Date()
 
