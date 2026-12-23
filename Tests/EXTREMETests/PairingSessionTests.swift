@@ -4,30 +4,6 @@ import CryptoKit
 
 final class PairingSessionTests: XCTestCase {
 
-    private func makeInvitationManager() throws -> (
-        PairingInvitationManager,
-        URL
-    ) {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true
-        )
-
-        let store = try UsedInvitationStore(
-            fileURL: directory.appendingPathComponent(
-                "used.json"
-            )
-        )
-
-        return (
-            PairingInvitationManager(store: store),
-            directory
-        )
-    }
-
     func testBothDevicesDeriveSameKey() throws {
         let agreementA = PairingKeyAgreement()
 
@@ -123,5 +99,26 @@ final class PairingSessionTests: XCTestCase {
         XCTAssertThrowsError(
             try initiator.complete(with: response)
         )
+    }
+
+    private func makeInvitationManager() throws -> (
+        PairingInvitationManager,
+        URL
+    ) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+
+        let store = try UsedInvitationStore(
+            fileURL: directory.appendingPathComponent("used.json")
+        )
+
+        let manager = try PairingInvitationManager(store: store)
+
+        return (manager, directory)
     }
 }
