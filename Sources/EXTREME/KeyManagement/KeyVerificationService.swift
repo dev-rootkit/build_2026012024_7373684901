@@ -19,11 +19,7 @@ final class KeyVerificationService {
             keyID: keyID
         )
 
-        guard key.state.lifecycle == .active else {
-            throw EXTREMEError.invalidConfiguration
-        }
-
-        guard key.state.trust == .pending ||
+        guard key.state.lifecycle == .active,
               key.state.trust == .paired else {
             throw EXTREMEError.invalidConfiguration
         }
