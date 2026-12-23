@@ -2,6 +2,16 @@ import Foundation
 
 final class PairingManager {
 
+    private let invitationManager: PairingInvitationManager
+
+    init(
+        invitationManager: PairingInvitationManager
+    ) {
+        self.invitationManager = invitationManager
+    }
+
+    // MARK: - Start Initiation
+
     func startInitiation() throws -> PairingInitiation {
 
         let agreement = PairingKeyAgreement()
@@ -25,6 +35,8 @@ final class PairingManager {
         )
     }
 
+    // MARK: - Complete Initiation
+
     func completeInitiation(
         _ initiation: PairingInitiation,
         with response: PairingResponse,
@@ -33,6 +45,20 @@ final class PairingManager {
 
         try initiation.session.complete(
             with: response,
+            now: now
+        )
+    }
+
+    // MARK: - Create Responder Session
+
+    func createResponderSession(
+        from invitation: PairingInvitation,
+        now: Date = Date()
+    ) throws -> PairingResponderSession {
+
+        try PairingResponderSession(
+            invitation: invitation,
+            invitationManager: invitationManager,
             now: now
         )
     }
