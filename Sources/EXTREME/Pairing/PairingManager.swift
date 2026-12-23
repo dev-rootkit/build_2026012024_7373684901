@@ -1,24 +1,8 @@
 import Foundation
-import CryptoKit
 
 final class PairingManager {
 
-    private let invitationManager: PairingInvitationManager
-
-    private var sessions: [
-        UUID: PairingKeyAgreement
-    ] = [:]
-
-    init(
-        invitationManager: PairingInvitationManager =
-            PairingInvitationManager()
-    ) {
-        self.invitationManager = invitationManager
-    }
-
-    // MARK: - Create Invitation
-
-    func createInvitation() throws -> PairingInvitation {
+    func startInitiation() throws -> PairingInitiation {
 
         let agreement = PairingKeyAgreement()
         let pairingID = UUID()
@@ -30,39 +14,26 @@ final class PairingManager {
             salt: salt
         )
 
-        sessions[pairingID] = agreement
+        let session = try PairingInitiatorSession(
+            invitation: invitation,
+            agreement: agreement
+        )
 
-        return invitation
+        return PairingInitiation(
+            invitation: invitation,
+            session: session
+        )
     }
 
-    // MARK: - Complete Pairing
-
-    func completePairing(
-        with invitation: PairingInvitation,
+    func completeInitiation(
+        _ initiation: PairingInitiation,
+        with response: PairingResponse,
         now: Date = Date()
-    ) throws -> SymmetricKey {
+    ) throws -> PairingResult {
 
-        try invitation.validate(now: now)
-
-        guard let agreement = sessions[invitation.pairingID] else {
-            throw EXTREMEError.keyNotFound
-        }
-
-        try invitationManager.accept(
-            invitation,
+        try initiation.session.complete(
+            with: response,
             now: now
         )
-
-        let sharedKey = try agreement.deriveSharedKey(
-            peerPublicKey: invitation.publicKey,
-            salt: invitation.salt,
-            pairingID: invitation.pairingID
-        )
-
-        sessions.removeValue(
-            forKey: invitation.pairingID
-        )
-
-        return sharedKey
     }
 }
