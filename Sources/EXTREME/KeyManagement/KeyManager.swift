@@ -78,11 +78,55 @@ final class KeyManager {
         return key.state.canDecrypt
     }
 
+    // MARK: - Pairing
+
+    func markPaired(
+        in chatID: Int64,
+        keyID: String
+    ) throws {
+
+        try updateTrustState(
+            in: chatID,
+            keyID: keyID,
+            expected: .pending,
+            newState: .paired
+        )
+    }
+
     // MARK: - Verification
 
     func markVerified(
         in chatID: Int64,
         keyID: String
+    ) throws {
+
+        let key = try self.key(
+            for: chatID,
+            keyID: keyID
+        )
+
+        guard key.state.lifecycle == .active,
+              key.state.trust == .pending ||
+              key.state.trust == .paired else {
+
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        try updateTrustState(
+            in: chatID,
+            keyID: keyID,
+            expected: key.state.trust,
+            newState: .verified
+        )
+    }
+
+    // MARK: - Trust State Update
+
+    private func updateTrustState(
+        in chatID: Int64,
+        keyID: String,
+        expected: KeyTrustState,
+        newState: KeyTrustState
     ) throws {
 
         let reference = try ChatKeyReference(
@@ -92,15 +136,13 @@ final class KeyManager {
 
         guard var key = keys[reference],
               key.state.lifecycle == .active,
-              key.state.trust == .pending ||
-              key.state.trust == .paired else {
+              key.state.trust == expected else {
 
             throw EXTREMEError.invalidConfiguration
         }
 
         var state = key.state
-
-        state.trust = .verified
+        state.trust = newState
         state.updatedAt = Date()
 
         key = ManagedKey(
@@ -131,7 +173,6 @@ final class KeyManager {
         }
 
         var state = key.state
-
         state.lifecycle = .archived
         state.updatedAt = Date()
 
@@ -161,7 +202,6 @@ final class KeyManager {
         }
 
         var state = key.state
-
         state.lifecycle = .revoked
         state.updatedAt = Date()
 
