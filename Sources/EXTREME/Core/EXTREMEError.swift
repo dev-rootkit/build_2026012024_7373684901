@@ -1,6 +1,6 @@
 import Foundation
 
-enum EXTREMEError: Error {
+enum EXTREMEError: Error, Equatable {
 
     case invalidConfiguration
     case unsupportedProtocolVersion
