@@ -79,7 +79,12 @@ final class PairingManagerTests: XCTestCase {
                 initiation,
                 with: response
             )
-        )
+        ) { error in
+            XCTAssertEqual(
+                error as? EXTREMEError,
+                EXTREMEError.pairingAlreadyUsed
+            )
+        }
     }
 
     // MARK: - Invitation Replay
@@ -132,7 +137,12 @@ final class PairingManagerTests: XCTestCase {
                 with: response,
                 now: expiredDate
             )
-        )
+        ) { error in
+            XCTAssertEqual(
+                error as? EXTREMEError,
+                EXTREMEError.pairingExpired
+            )
+        }
     }
 
     // MARK: - Helpers
