@@ -1,0 +1,24 @@
+import Foundation
+
+enum EXTREMEError: Error {
+
+    case invalidConfiguration
+    case unsupportedProtocolVersion
+
+    case invalidMessageEnvelope
+    case authenticationFailed
+    case unsupportedAlgorithm
+
+    case keyNotFound
+    case keyNotVerified
+    case keyRevoked
+
+    case pairingExpired
+    case pairingRejected
+    case pairingAlreadyUsed
+
+    case backupIntegrityFailure
+    case backupDecryptionFailure
+
+    case operationUnavailable
+}
