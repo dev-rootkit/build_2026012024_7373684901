@@ -6,21 +6,14 @@ final class PairingInvitationManager {
 
     init(
         store: UsedInvitationStore? = nil
-    ) {
+    ) throws {
+
         if let store {
             self.store = store
         } else {
-            do {
-                self.store = try UsedInvitationStore()
-            } catch {
-                fatalError(
-                    "EXTREME invitation storage initialization failed"
-                )
-            }
+            self.store = try UsedInvitationStore()
         }
     }
-
-    // MARK: - Accept Invitation
 
     func accept(
         _ invitation: PairingInvitation,
@@ -34,12 +27,15 @@ final class PairingInvitationManager {
         )
     }
 
-    // MARK: - Check Invitation
-
     func hasBeenUsed(
         _ invitationID: UUID
     ) -> Bool {
 
-        (try? store.contains(invitationID)) ?? true
+        do {
+            return try store.contains(invitationID)
+        } catch {
+            // При ошибке хранилища действуем осторожно.
+            return true
+        }
     }
 }
