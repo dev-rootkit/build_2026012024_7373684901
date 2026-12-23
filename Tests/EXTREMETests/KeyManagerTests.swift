@@ -3,14 +3,15 @@ import XCTest
 
 final class KeyManagerTests: XCTestCase {
 
-    func makeKey(
-        id: String = "test-key",
+    private func makeKey(
+        chatID: Int64 = 100,
+        keyID: String = "test-key",
         lifecycle: KeyLifecycleState = .active,
         trust: KeyTrustState = .pending
     ) -> ManagedKey {
 
         let state = KeyState(
-            keyID: id,
+            keyID: keyID,
             lifecycle: lifecycle,
             trust: trust,
             createdAt: Date(),
@@ -18,6 +19,7 @@ final class KeyManagerTests: XCTestCase {
         )
 
         return ManagedKey(
+            chatID: chatID,
             state: state,
             fingerprint: "7A3F91C25D80B4E6"
         )
@@ -28,7 +30,7 @@ final class KeyManagerTests: XCTestCase {
         try manager.addKey(makeKey())
 
         XCTAssertFalse(
-            manager.canEncrypt(using: "test-key")
+            manager.canEncrypt(in: 100, using: "test-key")
         )
     }
 
@@ -39,7 +41,7 @@ final class KeyManagerTests: XCTestCase {
         )
 
         XCTAssertTrue(
-            manager.canEncrypt(using: "test-key")
+            manager.canEncrypt(in: 100, using: "test-key")
         )
     }
 
@@ -49,10 +51,13 @@ final class KeyManagerTests: XCTestCase {
             makeKey(trust: .verified)
         )
 
-        try manager.archiveKey("test-key")
+        try manager.archiveKey(
+            in: 100,
+            keyID: "test-key"
+        )
 
         XCTAssertFalse(
-            manager.canEncrypt(using: "test-key")
+            manager.canEncrypt(in: 100, using: "test-key")
         )
     }
 
@@ -60,10 +65,13 @@ final class KeyManagerTests: XCTestCase {
         let manager = KeyManager()
         try manager.addKey(makeKey())
 
-        try manager.revokeKey("test-key")
+        try manager.revokeKey(
+            in: 100,
+            keyID: "test-key"
+        )
 
         XCTAssertFalse(
-            manager.canDecrypt(using: "test-key")
+            manager.canDecrypt(in: 100, using: "test-key")
         )
     }
 
@@ -71,7 +79,27 @@ final class KeyManagerTests: XCTestCase {
         let manager = KeyManager()
 
         XCTAssertFalse(
-            manager.canEncrypt(using: "missing-key")
+            manager.canEncrypt(in: 100, using: "missing-key")
+        )
+    }
+
+    func testSameKeyIDCanExistInDifferentChats() throws {
+        let manager = KeyManager()
+
+        try manager.addKey(
+            makeKey(chatID: 100, trust: .verified)
+        )
+
+        try manager.addKey(
+            makeKey(chatID: 200, trust: .pending)
+        )
+
+        XCTAssertTrue(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+
+        XCTAssertFalse(
+            manager.canEncrypt(in: 200, using: "test-key")
         )
     }
 }
