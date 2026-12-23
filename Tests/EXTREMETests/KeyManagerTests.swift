@@ -3,6 +3,8 @@ import XCTest
 
 final class KeyManagerTests: XCTestCase {
 
+    // MARK: - Test Helper
+
     private func makeKey(
         chatID: Int64 = 100,
         keyID: String = "test-key",
@@ -25,28 +27,42 @@ final class KeyManagerTests: XCTestCase {
         )
     }
 
+    // MARK: - Encryption Tests
+
     func testPendingKeyCannotEncrypt() throws {
+
         let manager = KeyManager()
+
         try manager.addKey(makeKey())
 
         XCTAssertFalse(
-            manager.canEncrypt(in: 100, using: "test-key")
+            manager.canEncrypt(
+                in: 100,
+                using: "test-key"
+            )
         )
     }
 
     func testVerifiedActiveKeyCanEncrypt() throws {
+
         let manager = KeyManager()
+
         try manager.addKey(
             makeKey(trust: .verified)
         )
 
         XCTAssertTrue(
-            manager.canEncrypt(in: 100, using: "test-key")
+            manager.canEncrypt(
+                in: 100,
+                using: "test-key"
+            )
         )
     }
 
     func testArchivedKeyCannotEncrypt() throws {
+
         let manager = KeyManager()
+
         try manager.addKey(
             makeKey(trust: .verified)
         )
@@ -57,12 +73,31 @@ final class KeyManagerTests: XCTestCase {
         )
 
         XCTAssertFalse(
-            manager.canEncrypt(in: 100, using: "test-key")
+            manager.canEncrypt(
+                in: 100,
+                using: "test-key"
+            )
         )
     }
 
-    func testRevokedKeyCannotDecrypt() throws {
+    func testUnknownKeyCannotEncrypt() {
+
         let manager = KeyManager()
+
+        XCTAssertFalse(
+            manager.canEncrypt(
+                in: 100,
+                using: "missing-key"
+            )
+        )
+    }
+
+    // MARK: - Decryption Tests
+
+    func testRevokedKeyCannotDecrypt() throws {
+
+        let manager = KeyManager()
+
         try manager.addKey(makeKey())
 
         try manager.revokeKey(
@@ -71,35 +106,110 @@ final class KeyManagerTests: XCTestCase {
         )
 
         XCTAssertFalse(
-            manager.canDecrypt(in: 100, using: "test-key")
+            manager.canDecrypt(
+                in: 100,
+                using: "test-key"
+            )
         )
     }
 
-    func testUnknownKeyCannotEncrypt() {
-        let manager = KeyManager()
-
-        XCTAssertFalse(
-            manager.canEncrypt(in: 100, using: "missing-key")
-        )
-    }
+    // MARK: - Chat Isolation Tests
 
     func testSameKeyIDCanExistInDifferentChats() throws {
+
         let manager = KeyManager()
 
         try manager.addKey(
-            makeKey(chatID: 100, trust: .verified)
+            makeKey(
+                chatID: 100,
+                trust: .verified
+            )
         )
 
         try manager.addKey(
-            makeKey(chatID: 200, trust: .pending)
+            makeKey(
+                chatID: 200,
+                trust: .pending
+            )
         )
 
         XCTAssertTrue(
-            manager.canEncrypt(in: 100, using: "test-key")
+            manager.canEncrypt(
+                in: 100,
+                using: "test-key"
+            )
         )
 
         XCTAssertFalse(
-            manager.canEncrypt(in: 200, using: "test-key")
+            manager.canEncrypt(
+                in: 200,
+                using: "test-key"
+            )
+        )
+    }
+
+    // MARK: - Verification Tests
+
+    func testPendingKeyBecomesVerified() throws {
+
+        let manager = KeyManager()
+
+        try manager.addKey(
+            makeKey(trust: .pending)
+        )
+
+        try manager.markVerified(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertTrue(
+            manager.canEncrypt(
+                in: 100,
+                using: "test-key"
+            )
+        )
+    }
+
+    func testArchivedKeyCannotBeVerified() throws {
+
+        let manager = KeyManager()
+
+        try manager.addKey(
+            makeKey(trust: .pending)
+        )
+
+        try manager.archiveKey(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertThrowsError(
+            try manager.markVerified(
+                in: 100,
+                keyID: "test-key"
+            )
+        )
+    }
+
+    func testRevokedKeyCannotBeVerified() throws {
+
+        let manager = KeyManager()
+
+        try manager.addKey(
+            makeKey(trust: .pending)
+        )
+
+        try manager.revokeKey(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertThrowsError(
+            try manager.markVerified(
+                in: 100,
+                keyID: "test-key"
+            )
         )
     }
 }
