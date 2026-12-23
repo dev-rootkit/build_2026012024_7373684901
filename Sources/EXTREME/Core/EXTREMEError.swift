@@ -21,4 +21,7 @@ enum EXTREMEError: Error {
     case backupDecryptionFailure
 
     case operationUnavailable
+
+    case encodingFailed
+    case decodingFailed
 }
