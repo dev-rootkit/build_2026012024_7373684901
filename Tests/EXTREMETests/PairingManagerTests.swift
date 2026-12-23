@@ -4,6 +4,8 @@ import CryptoKit
 
 final class PairingManagerTests: XCTestCase {
 
+    // MARK: - Invitation
+
     func testStartInitiationCreatesValidInvitation() throws {
         let manager = PairingManager()
 
@@ -24,9 +26,10 @@ final class PairingManagerTests: XCTestCase {
         )
     }
 
+    // MARK: - Shared Key
+
     func testCompleteInitiationDerivesSameKey() throws {
         let manager = PairingManager()
-
         let initiation = try manager.startInitiation()
 
         let invitationManager = try PairingInvitationManager(
@@ -51,8 +54,13 @@ final class PairingManagerTests: XCTestCase {
         let responderKey = responderResult.sharedKey
             .withUnsafeBytes { Data($0) }
 
-        XCTAssertEqual(initiatorKey, responderKey)
+        XCTAssertEqual(
+            initiatorKey,
+            responderKey
+        )
     }
+
+    // MARK: - Duplicate Completion
 
     func testInitiationCannotBeCompletedTwice() throws {
         let manager = PairingManager()
@@ -78,6 +86,35 @@ final class PairingManagerTests: XCTestCase {
             )
         )
     }
+
+    // MARK: - Expiration
+
+    func testExpiredInvitationCannotCompleteInitiation() throws {
+        let manager = PairingManager()
+        let initiation = try manager.startInitiation()
+
+        let expiredDate = initiation.invitation.expiresAt
+            .addingTimeInterval(1)
+
+        let remoteAgreement = PairingKeyAgreement()
+
+        let response = try PairingResponse(
+            pairingID: initiation.invitation.pairingID,
+            invitationID: initiation.invitation.invitationID,
+            responderPublicKey: remoteAgreement.publicKey,
+            createdAt: expiredDate
+        )
+
+        XCTAssertThrowsError(
+            try manager.completeInitiation(
+                initiation,
+                with: response,
+                now: expiredDate
+            )
+        )
+    }
+
+    // MARK: - Helpers
 
     private func makeInvitationStore() throws -> UsedInvitationStore {
         let directory = FileManager.default.temporaryDirectory
