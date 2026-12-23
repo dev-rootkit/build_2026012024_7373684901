@@ -25,7 +25,7 @@ final class PairingInvitationTests: XCTestCase {
             )
         )
 
-        return PairingInvitationManager(store: store)
+        return try PairingInvitationManager(store: store)
     }
 
     private func makeTemporaryDirectory() throws -> URL {
