@@ -1,207 +1,199 @@
-import Foundation
+import XCTest
+@testable import EXTREME
 
-struct ManagedKey: Codable, Equatable {
+final class KeyManagerTests: XCTestCase {
 
-    let chatID: Int64
-    let state: KeyState
-    let fingerprint: String
-}
+    // MARK: - Test Helper
 
-final class KeyManager {
+    private func makeKey(
+        chatID: Int64 = 100,
+        keyID: String = "test-key",
+        lifecycle: KeyLifecycleState = .active,
+        trust: KeyTrustState = .pending
+    ) -> ManagedKey {
 
-    private(set) var keys: [ChatKeyReference: ManagedKey] = [:]
-
-    // MARK: - Add Key
-
-    func addKey(_ key: ManagedKey) throws {
-
-        let reference = try ChatKeyReference(
-            chatID: key.chatID,
-            keyID: key.state.keyID
-        )
-
-        guard keys[reference] == nil else {
-            throw EXTREMEError.invalidConfiguration
-        }
-
-        keys[reference] = key
-    }
-
-    // MARK: - Get Key
-
-    func key(
-        for chatID: Int64,
-        keyID: String
-    ) throws -> ManagedKey {
-
-        let reference = try ChatKeyReference(
-            chatID: chatID,
-            keyID: keyID
-        )
-
-        guard let key = keys[reference] else {
-            throw EXTREMEError.keyNotFound
-        }
-
-        return key
-    }
-
-    // MARK: - Permissions
-
-    func canEncrypt(
-        in chatID: Int64,
-        using keyID: String
-    ) -> Bool {
-
-        guard let key = try? key(
-            for: chatID,
-            keyID: keyID
-        ) else {
-            return false
-        }
-
-        return key.state.canEncrypt
-    }
-
-    func canDecrypt(
-        in chatID: Int64,
-        using keyID: String
-    ) -> Bool {
-
-        guard let key = try? key(
-            for: chatID,
-            keyID: keyID
-        ) else {
-            return false
-        }
-
-        return key.state.canDecrypt
-    }
-
-    // MARK: - Pairing
-
-    func markPaired(
-        in chatID: Int64,
-        keyID: String
-    ) throws {
-
-        try updateTrustState(
-            in: chatID,
+        let state = KeyState(
             keyID: keyID,
-            expected: .pending,
-            newState: .paired
-        )
-    }
-
-    // MARK: - Verification
-
-    func markVerified(
-        in chatID: Int64,
-        keyID: String
-    ) throws {
-
-        try updateTrustState(
-            in: chatID,
-            keyID: keyID,
-            expected: .paired,
-            newState: .verified
-        )
-    }
-
-    // MARK: - Trust State Update
-
-    private func updateTrustState(
-        in chatID: Int64,
-        keyID: String,
-        expected: KeyTrustState,
-        newState: KeyTrustState
-    ) throws {
-
-        let reference = try ChatKeyReference(
-            chatID: chatID,
-            keyID: keyID
+            lifecycle: lifecycle,
+            trust: trust,
+            createdAt: Date(),
+            updatedAt: Date()
         )
 
-        guard var key = keys[reference],
-              key.state.lifecycle == .active,
-              key.state.trust == expected else {
-
-            throw EXTREMEError.invalidConfiguration
-        }
-
-        var state = key.state
-
-        state.trust = newState
-        state.updatedAt = Date()
-
-        key = ManagedKey(
+        return ManagedKey(
             chatID: chatID,
             state: state,
-            fingerprint: key.fingerprint
+            fingerprint: "7A3F91C25D80B4E6"
         )
-
-        keys[reference] = key
     }
 
-    // MARK: - Archive Key
+    // MARK: - Encryption Tests
 
-    func archiveKey(
-        in chatID: Int64,
-        keyID: String
-    ) throws {
+    func testPendingKeyCannotEncrypt() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
 
-        let reference = try ChatKeyReference(
-            chatID: chatID,
-            keyID: keyID
+        XCTAssertFalse(
+            manager.canEncrypt(in: 100, using: "test-key")
         )
-
-        guard var key = keys[reference],
-              key.state.lifecycle == .active else {
-
-            throw EXTREMEError.invalidConfiguration
-        }
-
-        var state = key.state
-
-        state.lifecycle = .archived
-        state.updatedAt = Date()
-
-        key = ManagedKey(
-            chatID: chatID,
-            state: state,
-            fingerprint: key.fingerprint
-        )
-
-        keys[reference] = key
     }
 
-    // MARK: - Revoke Key
+    func testVerifiedActiveKeyCanEncrypt() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey(trust: .verified))
 
-    func revokeKey(
-        in chatID: Int64,
-        keyID: String
-    ) throws {
+        XCTAssertTrue(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+    }
 
-        let reference = try ChatKeyReference(
-            chatID: chatID,
-            keyID: keyID
+    func testArchivedKeyCannotEncrypt() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey(trust: .verified))
+
+        try manager.archiveKey(
+            in: 100,
+            keyID: "test-key"
         )
 
-        guard var key = keys[reference] else {
-            throw EXTREMEError.keyNotFound
-        }
+        XCTAssertFalse(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+    }
 
-        var state = key.state
+    func testUnknownKeyCannotEncrypt() {
+        let manager = KeyManager()
 
-        state.lifecycle = .revoked
-        state.updatedAt = Date()
+        XCTAssertFalse(
+            manager.canEncrypt(in: 100, using: "missing-key")
+        )
+    }
 
-        key = ManagedKey(
-            chatID: chatID,
-            state: state,
-            fingerprint: key.fingerprint
+    // MARK: - Decryption Tests
+
+    func testRevokedKeyCannotDecrypt() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        try manager.revokeKey(
+            in: 100,
+            keyID: "test-key"
         )
 
-        keys[reference] = key
+        XCTAssertFalse(
+            manager.canDecrypt(in: 100, using: "test-key")
+        )
+    }
+
+    // MARK: - Chat Isolation Tests
+
+    func testSameKeyIDCanExistInDifferentChats() throws {
+        let manager = KeyManager()
+
+        try manager.addKey(
+            makeKey(chatID: 100, trust: .verified)
+        )
+
+        try manager.addKey(
+            makeKey(chatID: 200, trust: .pending)
+        )
+
+        XCTAssertTrue(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+
+        XCTAssertFalse(
+            manager.canEncrypt(in: 200, using: "test-key")
+        )
+    }
+
+    // MARK: - Pairing Tests
+
+    func testPendingKeyBecomesPaired() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        try manager.markPaired(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        let key = try manager.key(
+            for: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertEqual(key.state.trust, .paired)
+
+        XCTAssertFalse(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+    }
+
+    func testPairedKeyBecomesVerified() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        try manager.markPaired(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        try manager.markVerified(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertTrue(
+            manager.canEncrypt(in: 100, using: "test-key")
+        )
+    }
+
+    func testPendingKeyCannotBecomeVerifiedDirectly() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        XCTAssertThrowsError(
+            try manager.markVerified(
+                in: 100,
+                keyID: "test-key"
+            )
+        )
+    }
+
+    func testPairedKeyCannotBePairedAgain() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        try manager.markPaired(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertThrowsError(
+            try manager.markPaired(
+                in: 100,
+                keyID: "test-key"
+            )
+        )
+    }
+
+    // MARK: - Revocation Tests
+
+    func testRevokedKeyCannotBecomeVerified() throws {
+        let manager = KeyManager()
+        try manager.addKey(makeKey())
+
+        try manager.revokeKey(
+            in: 100,
+            keyID: "test-key"
+        )
+
+        XCTAssertThrowsError(
+            try manager.markVerified(
+                in: 100,
+                keyID: "test-key"
+            )
+        )
     }
 }
