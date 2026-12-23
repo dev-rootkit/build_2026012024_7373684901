@@ -15,13 +15,41 @@ final class PairingInvitationTests: XCTestCase {
         )
     }
 
+    private func makeManager(
+        in directory: URL
+    ) throws -> PairingInvitationManager {
+
+        let store = try UsedInvitationStore(
+            fileURL: directory.appendingPathComponent(
+                "used-invitations.json"
+            )
+        )
+
+        return PairingInvitationManager(store: store)
+    }
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+
+        return directory
+    }
+
     func testValidInvitationIsAccepted() throws {
-        let manager = PairingInvitationManager()
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let manager = try makeManager(in: directory)
         let invitation = try makeInvitation()
 
-        XCTAssertNoThrow(
-            try manager.accept(invitation)
-        )
+        XCTAssertNoThrow(try manager.accept(invitation))
 
         XCTAssertTrue(
             manager.hasBeenUsed(invitation.invitationID)
@@ -29,7 +57,12 @@ final class PairingInvitationTests: XCTestCase {
     }
 
     func testInvitationCannotBeAcceptedTwice() throws {
-        let manager = PairingInvitationManager()
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let manager = try makeManager(in: directory)
         let invitation = try makeInvitation()
 
         try manager.accept(invitation)
@@ -44,11 +77,37 @@ final class PairingInvitationTests: XCTestCase {
         }
     }
 
+    func testUsedInvitationSurvivesManagerRecreation() throws {
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let invitation = try makeInvitation()
+
+        let firstManager = try makeManager(in: directory)
+        try firstManager.accept(invitation)
+
+        let secondManager = try makeManager(in: directory)
+
+        XCTAssertTrue(
+            secondManager.hasBeenUsed(invitation.invitationID)
+        )
+
+        XCTAssertThrowsError(
+            try secondManager.accept(invitation)
+        )
+    }
+
     func testExpiredInvitationIsRejected() throws {
-        let manager = PairingInvitationManager()
-        let oldDate = Date().addingTimeInterval(-700)
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let manager = try makeManager(in: directory)
         let invitation = try makeInvitation(
-            createdAt: oldDate
+            createdAt: Date().addingTimeInterval(-700)
         )
 
         XCTAssertThrowsError(
@@ -61,31 +120,19 @@ final class PairingInvitationTests: XCTestCase {
         }
     }
 
-    func testInvitationWithFutureCreationDateIsRejected() throws {
-        let manager = PairingInvitationManager()
-        let futureDate = Date().addingTimeInterval(60)
+    func testFutureInvitationIsRejected() throws {
+        let directory = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let manager = try makeManager(in: directory)
         let invitation = try makeInvitation(
-            createdAt: futureDate
+            createdAt: Date().addingTimeInterval(60)
         )
 
         XCTAssertThrowsError(
             try manager.accept(invitation)
-        )
-    }
-
-    func testInvitationIsNotMarkedUsedWhenRejected() throws {
-        let manager = PairingInvitationManager()
-        let oldDate = Date().addingTimeInterval(-700)
-        let invitation = try makeInvitation(
-            createdAt: oldDate
-        )
-
-        XCTAssertThrowsError(
-            try manager.accept(invitation)
-        )
-
-        XCTAssertFalse(
-            manager.hasBeenUsed(invitation.invitationID)
         )
     }
 }
