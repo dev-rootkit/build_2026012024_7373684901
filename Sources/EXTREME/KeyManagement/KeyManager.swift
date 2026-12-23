@@ -100,22 +100,10 @@ final class KeyManager {
         keyID: String
     ) throws {
 
-        let key = try self.key(
-            for: chatID,
-            keyID: keyID
-        )
-
-        guard key.state.lifecycle == .active,
-              key.state.trust == .pending ||
-              key.state.trust == .paired else {
-
-            throw EXTREMEError.invalidConfiguration
-        }
-
         try updateTrustState(
             in: chatID,
             keyID: keyID,
-            expected: key.state.trust,
+            expected: .paired,
             newState: .verified
         )
     }
@@ -142,6 +130,7 @@ final class KeyManager {
         }
 
         var state = key.state
+
         state.trust = newState
         state.updatedAt = Date()
 
@@ -169,10 +158,11 @@ final class KeyManager {
         guard var key = keys[reference],
               key.state.lifecycle == .active else {
 
-            throw EXTREMEError.keyNotFound
+            throw EXTREMEError.invalidConfiguration
         }
 
         var state = key.state
+
         state.lifecycle = .archived
         state.updatedAt = Date()
 
@@ -202,6 +192,7 @@ final class KeyManager {
         }
 
         var state = key.state
+
         state.lifecycle = .revoked
         state.updatedAt = Date()
 
