@@ -7,19 +7,12 @@ final class PairingManagerTests: XCTestCase {
     // MARK: - Invitation
 
     func testStartInitiationCreatesValidInvitation() throws {
-        let manager = PairingManager()
+        let manager = try makePairingManager()
 
         let initiation = try manager.startInitiation()
 
-        XCTAssertEqual(
-            initiation.invitation.publicKey.count,
-            32
-        )
-
-        XCTAssertEqual(
-            initiation.invitation.salt.count,
-            32
-        )
+        XCTAssertEqual(initiation.invitation.publicKey.count, 32)
+        XCTAssertEqual(initiation.invitation.salt.count, 32)
 
         XCTAssertNoThrow(
             try initiation.invitation.validate()
@@ -28,17 +21,12 @@ final class PairingManagerTests: XCTestCase {
 
     // MARK: - Shared Key
 
-    func testCompleteInitiationDerivesSameKey() throws {
-        let manager = PairingManager()
+    func testBothDevicesDeriveSameKey() throws {
+        let manager = try makePairingManager()
         let initiation = try manager.startInitiation()
 
-        let invitationManager = try PairingInvitationManager(
-            store: makeInvitationStore()
-        )
-
-        let responder = try PairingResponderSession(
-            invitation: initiation.invitation,
-            invitationManager: invitationManager
+        let responder = try manager.createResponderSession(
+            from: initiation.invitation
         )
 
         let responderResult = try responder.complete()
@@ -54,16 +42,13 @@ final class PairingManagerTests: XCTestCase {
         let responderKey = responderResult.sharedKey
             .withUnsafeBytes { Data($0) }
 
-        XCTAssertEqual(
-            initiatorKey,
-            responderKey
-        )
+        XCTAssertEqual(initiatorKey, responderKey)
     }
 
     // MARK: - Duplicate Completion
 
     func testInitiationCannotBeCompletedTwice() throws {
-        let manager = PairingManager()
+        let manager = try makePairingManager()
         let initiation = try manager.startInitiation()
 
         let remoteAgreement = PairingKeyAgreement()
@@ -90,7 +75,7 @@ final class PairingManagerTests: XCTestCase {
     // MARK: - Expiration
 
     func testExpiredInvitationCannotCompleteInitiation() throws {
-        let manager = PairingManager()
+        let manager = try makePairingManager()
         let initiation = try manager.startInitiation()
 
         let expiredDate = initiation.invitation.expiresAt
@@ -116,7 +101,7 @@ final class PairingManagerTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeInvitationStore() throws -> UsedInvitationStore {
+    private func makePairingManager() throws -> PairingManager {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
 
@@ -125,8 +110,16 @@ final class PairingManagerTests: XCTestCase {
             withIntermediateDirectories: true
         )
 
-        return try UsedInvitationStore(
+        let store = try UsedInvitationStore(
             fileURL: directory.appendingPathComponent("used.json")
+        )
+
+        let invitationManager = try PairingInvitationManager(
+            store: store
+        )
+
+        return PairingManager(
+            invitationManager: invitationManager
         )
     }
 }
