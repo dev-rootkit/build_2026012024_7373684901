@@ -2,7 +2,23 @@ import Foundation
 
 final class PairingInvitationManager {
 
-    private var usedInvitations: Set<UUID> = []
+    private let store: UsedInvitationStore
+
+    init(
+        store: UsedInvitationStore? = nil
+    ) {
+        if let store {
+            self.store = store
+        } else {
+            do {
+                self.store = try UsedInvitationStore()
+            } catch {
+                fatalError(
+                    "EXTREME invitation storage initialization failed"
+                )
+            }
+        }
+    }
 
     // MARK: - Accept Invitation
 
@@ -13,20 +29,17 @@ final class PairingInvitationManager {
 
         try invitation.validate(now: now)
 
-        guard !usedInvitations.contains(
-            invitation.invitationID
-        ) else {
-            throw EXTREMEError.pairingAlreadyUsed
-        }
-
-        usedInvitations.insert(
+        try store.markUsed(
             invitation.invitationID
         )
     }
 
     // MARK: - Check Invitation
 
-    func hasBeenUsed(_ invitationID: UUID) -> Bool {
-        usedInvitations.contains(invitationID)
+    func hasBeenUsed(
+        _ invitationID: UUID
+    ) -> Bool {
+
+        (try? store.contains(invitationID)) ?? true
     }
 }
