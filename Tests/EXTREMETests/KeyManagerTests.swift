@@ -106,9 +106,17 @@ final class KeyManagerTests: XCTestCase {
     func testPendingKeyBecomesVerified() throws {
         let manager = KeyManager()
         try manager.addKey(makeKey())
-
-        try manager.markVerified(in: 100, keyID: "test-key")
-
+    
+        try manager.markPaired(
+            in: 100,
+            keyID: "test-key"
+        )
+    
+        try manager.markVerified(
+            in: 100,
+            keyID: "test-key"
+        )
+    
         XCTAssertTrue(
             manager.canEncrypt(in: 100, using: "test-key")
         )
