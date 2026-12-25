@@ -21,7 +21,7 @@ struct PairingResponse: Codable, Equatable {
             throw EXTREMEError.invalidConfiguration
         }
 
-        self.version = EXTREMEConfiguration.Protocol.currentVersion
+        self.version = EXTREMEConfiguration.ProtocolInfo.currentVersion
         self.pairingID = pairingID
         self.invitationID = invitationID
         self.responderPublicKey = responderPublicKey
