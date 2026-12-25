@@ -6,6 +6,7 @@ final class PairingIntegrityKeyStore {
 
     private let service: String
     private let account = "pairing-integrity-key"
+    private static let keychainLock = NSLock()
 
     init(
         service: String = "com.extreme.telegram.security"
@@ -14,6 +15,8 @@ final class PairingIntegrityKeyStore {
     }
 
     func loadOrCreateKey() throws -> SymmetricKey {
+        Self.keychainLock.lock()
+        defer { Self.keychainLock.unlock() }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
