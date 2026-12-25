@@ -24,7 +24,7 @@ The binary envelope contains:
 - ciphertext length and ciphertext;
 - 128-bit authentication tag.
 
-The encrypted payload carries an authenticated mode marker (`E` or `E+CE`). The associated data binds the envelope to the protocol domain and chat identifier. The service currently limits its transport string to 4096 UTF-8 bytes.
+The encrypted payload carries an authenticated mode marker (`E` or `E+CE`). The associated data binds the envelope to the protocol domain and chat identifier. The service rejects source plaintext above 3072 UTF-8 bytes before encryption and caps the final transport string at 4096 UTF-8 bytes. The final cap is authoritative because Base64 and CE can expand content; these are EXTREME transport bounds, not a guarantee of Telegram API acceptance or a mapping to Telegram's text-length rules.
 
 ## Key handling
 
