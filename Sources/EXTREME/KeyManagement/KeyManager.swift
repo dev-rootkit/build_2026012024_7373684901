@@ -234,4 +234,126 @@ final class KeyManager {
         try persist(key)
         keys[reference] = key
     }
+
+    // MARK: - Composite-identity v2 keys
+
+    private(set) var scopedKeys: [ScopedChatKeyReference: ScopedManagedKey] = [:]
+    private var scopedMetadataRepository: ScopedKeyMetadataRepository?
+
+    var hasPersistentScopedMetadataStore: Bool {
+        scopedMetadataRepository != nil
+    }
+
+    /// Restores only schema-v2 records. Legacy numeric chat IDs are never inferred.
+    func restoreScoped(from repository: ScopedKeyMetadataRepository) throws {
+        let restoredKeys = try repository.loadAll()
+        var restored: [ScopedChatKeyReference: ScopedManagedKey] = [:]
+        for key in restoredKeys {
+            guard restored[key.reference] == nil else {
+                throw EXTREMEError.invalidConfiguration
+            }
+            restored[key.reference] = key
+        }
+        scopedKeys = restored
+        scopedMetadataRepository = repository
+    }
+
+    func addScopedKey(_ key: ScopedManagedKey) throws {
+        guard let repository = scopedMetadataRepository else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        guard scopedKeys[key.reference] == nil else {
+            throw EXTREMEError.invalidConfiguration
+        }
+        try repository.save(key)
+        scopedKeys[key.reference] = key
+    }
+
+    func scopedKey(for chat: TelegramChatIdentity, keyID: String) throws -> ScopedManagedKey {
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        guard let key = scopedKeys[reference] else {
+            throw EXTREMEError.keyNotFound
+        }
+        return key
+    }
+
+    func canEncrypt(in chat: TelegramChatIdentity, using keyID: String) -> Bool {
+        (try? scopedKey(for: chat, keyID: keyID).state.canEncrypt) ?? false
+    }
+
+    func canDecrypt(in chat: TelegramChatIdentity, using keyID: String) -> Bool {
+        (try? scopedKey(for: chat, keyID: keyID).state.canDecrypt) ?? false
+    }
+
+    func markScopedPaired(in chat: TelegramChatIdentity, keyID: String) throws {
+        try updateScopedTrust(in: chat, keyID: keyID, expected: .pending, newState: .paired)
+    }
+
+    func markScopedVerified(in chat: TelegramChatIdentity, keyID: String) throws {
+        try updateScopedTrust(in: chat, keyID: keyID, expected: .paired, newState: .verified)
+    }
+
+    private func updateScopedTrust(
+        in chat: TelegramChatIdentity,
+        keyID: String,
+        expected: KeyTrustState,
+        newState: KeyTrustState
+    ) throws {
+        guard let repository = scopedMetadataRepository else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        guard let existing = scopedKeys[reference],
+              existing.state.lifecycle == .active,
+              existing.state.trust == expected else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        var state = existing.state
+        state.trust = newState
+        state.updatedAt = Date()
+        let updated = try ScopedManagedKey(
+            reference: reference,
+            state: state,
+            fingerprint: existing.fingerprint
+        )
+        try repository.save(updated)
+        scopedKeys[reference] = updated
+    }
+
+    func archiveScopedKey(in chat: TelegramChatIdentity, keyID: String) throws {
+        try updateScopedLifecycle(in: chat, keyID: keyID, newState: .archived)
+    }
+
+    func revokeScopedKey(in chat: TelegramChatIdentity, keyID: String) throws {
+        try updateScopedLifecycle(in: chat, keyID: keyID, newState: .revoked)
+    }
+
+    private func updateScopedLifecycle(
+        in chat: TelegramChatIdentity,
+        keyID: String,
+        newState: KeyLifecycleState
+    ) throws {
+        guard let repository = scopedMetadataRepository else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        guard let existing = scopedKeys[reference] else {
+            throw EXTREMEError.keyNotFound
+        }
+        guard existing.state.lifecycle == .active else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        var state = existing.state
+        state.lifecycle = newState
+        state.updatedAt = Date()
+        let updated = try ScopedManagedKey(
+            reference: reference,
+            state: state,
+            fingerprint: existing.fingerprint
+        )
+        try repository.save(updated)
+        scopedKeys[reference] = updated
+    }
 }
