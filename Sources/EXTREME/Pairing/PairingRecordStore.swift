@@ -11,7 +11,8 @@ final class PairingRecordStore {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
-    // Shared across instances to prevent lost updates when multiple stores target the same file.\n    private static let sharedLock = NSLock()
+    // Shared across instances to prevent lost updates when multiple stores target the same file.
+    private static let sharedLock = NSLock()
 
     init(
         fileURL: URL? = nil,

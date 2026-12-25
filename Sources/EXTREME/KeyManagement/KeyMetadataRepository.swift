@@ -12,7 +12,8 @@ final class KeyMetadataRepository {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
-    // Multiple KeyManager instances may share this repository file.\n    private static let sharedLock = NSLock()
+    // Multiple KeyManager instances may share this repository file.
+    private static let sharedLock = NSLock()
 
     init(
         fileURL: URL? = nil,

@@ -11,7 +11,8 @@ final class UsedInvitationStore {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
-    // Shared across instances so separate managers in this process cannot race on the same file.\n    private static let sharedLock = NSLock()
+    // Shared across instances so separate managers in this process cannot race on the same file.
+    private static let sharedLock = NSLock()
 
     init(
         fileURL: URL? = nil,
