@@ -28,15 +28,19 @@ final class PairingRecordStoreTests: XCTestCase {
     }
 
     private func makeRecord() throws -> PairingRecord {
-        try PairingRecord(
-            pairingID: UUID(),
+        let pairingID = UUID()
+        let localKey = Data(repeating: 1, count: 32)
+        let remoteKey = Data(repeating: 2, count: 32)
+        return try PairingRecord(
+            pairingID: pairingID,
             chatID: 100,
             keyID: "test-key",
-            localPublicKey: Data(repeating: 1, count: 32),
-            remotePublicKey: Data(repeating: 2, count: 32),
-            fingerprint: String(
-                repeating: "A",
-                count: 32
+            localPublicKey: localKey,
+            remotePublicKey: remoteKey,
+            fingerprint: PairingFingerprint.generate(
+                pairingID: pairingID,
+                publicKeyA: localKey,
+                publicKeyB: remoteKey
             )
         )
     }
@@ -131,15 +135,19 @@ final class PairingRecordStoreTests: XCTestCase {
 
         DispatchQueue.concurrentPerform(iterations: 12) { index in
             do {
+                let pairingID = UUID()
+                let localKey = Data(repeating: 1, count: 32)
+                let remoteKey = Data(repeating: 2, count: 32)
                 let record = try PairingRecord(
-                    pairingID: UUID(),
+                    pairingID: pairingID,
                     chatID: Int64(index + 1),
                     keyID: "key-\\(index)",
-                    localPublicKey: Data(repeating: 1, count: 32),
-                    remotePublicKey: Data(repeating: 2, count: 32),
-                    fingerprint: String(
-                        repeating: "A",
-                        count: 32
+                    localPublicKey: localKey,
+                    remotePublicKey: remoteKey,
+                    fingerprint: PairingFingerprint.generate(
+                        pairingID: pairingID,
+                        publicKeyA: localKey,
+                        publicKeyB: remoteKey
                     )
                 )
                 try temporary.store.save(record)

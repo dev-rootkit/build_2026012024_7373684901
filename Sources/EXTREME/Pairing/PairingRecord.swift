@@ -5,14 +5,10 @@ struct PairingRecord: Codable, Equatable {
     let pairingID: UUID
     let chatID: Int64
     let keyID: String
-
     let localPublicKey: Data
     let remotePublicKey: Data
-
     let fingerprint: String
-
     var status: PairingStatus
-
     let createdAt: Date
     var updatedAt: Date
 
@@ -26,7 +22,6 @@ struct PairingRecord: Codable, Equatable {
         status: PairingStatus = .pending,
         createdAt: Date = Date()
     ) throws {
-
         guard !keyID.isEmpty,
               keyID.utf8.count <= 256,
               localPublicKey.count == 32,
@@ -41,31 +36,39 @@ struct PairingRecord: Codable, Equatable {
             throw EXTREMEError.invalidConfiguration
         }
 
+        let expectedFingerprint = try PairingFingerprint.generate(
+            pairingID: pairingID,
+            publicKeyA: localPublicKey,
+            publicKeyB: remotePublicKey
+        )
+        guard fingerprint.uppercased() == expectedFingerprint else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
         self.pairingID = pairingID
         self.chatID = chatID
         self.keyID = keyID
         self.localPublicKey = localPublicKey
         self.remotePublicKey = remotePublicKey
-        self.fingerprint = fingerprint.uppercased()
+        self.fingerprint = expectedFingerprint
         self.status = status
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case pairingID
-        case chatID
-        case keyID
-        case localPublicKey
-        case remotePublicKey
-        case fingerprint
-        case status
-        case createdAt
-        case updatedAt
+        case pairingID, chatID, keyID, localPublicKey, remotePublicKey
+        case fingerprint, status, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let createdAt = try container.decode(Date.self, forKey: .createdAt)
+        let updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        guard updatedAt >= createdAt else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
         try self.init(
             pairingID: container.decode(UUID.self, forKey: .pairingID),
             chatID: container.decode(Int64.self, forKey: .chatID),
@@ -74,9 +77,9 @@ struct PairingRecord: Codable, Equatable {
             remotePublicKey: container.decode(Data.self, forKey: .remotePublicKey),
             fingerprint: container.decode(String.self, forKey: .fingerprint),
             status: container.decode(PairingStatus.self, forKey: .status),
-            createdAt: container.decode(Date.self, forKey: .createdAt)
+            createdAt: createdAt
         )
-        self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        self.updatedAt = updatedAt
     }
 }
 

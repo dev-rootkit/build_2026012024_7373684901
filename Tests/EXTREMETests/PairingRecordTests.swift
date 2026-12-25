@@ -3,103 +3,110 @@ import XCTest
 
 final class PairingRecordTests: XCTestCase {
 
-    func testNewPairingRecordStartsAsPending() throws {
-        let record = try makeRecord()
+    private let localKey = Data(repeating: 1, count: 32)
+    private let remoteKey = Data(repeating: 2, count: 32)
 
-        XCTAssertEqual(record.status, .pending)
+    func testNewPairingRecordStartsAsPending() throws {
+        XCTAssertEqual(try makeRecord().status, .pending)
     }
 
     func testPairingRecordStoresFingerprint() throws {
-        let fingerprint = "7A3F91C25D80B4E6A1B2C3D4E5F60718"
-
-        let record = try makeRecord(
-            fingerprint: fingerprint
+        let pairingID = UUID()
+        let fingerprint = try PairingFingerprint.generate(
+            pairingID: pairingID,
+            publicKeyA: localKey,
+            publicKeyB: remoteKey
         )
-
-        XCTAssertEqual(
-            record.fingerprint,
-            fingerprint
-        )
+        let record = try makeRecord(pairingID: pairingID, fingerprint: fingerprint)
+        XCTAssertEqual(record.fingerprint, fingerprint)
     }
 
     func testPairingRecordNormalizesFingerprintToUppercase() throws {
-        let record = try makeRecord(
-            fingerprint: "7a3f91c25d80b4e6a1b2c3d4e5f60718"
-        )
-
+        let pairingID = UUID()
+        let fingerprint = try PairingFingerprint.generate(
+            pairingID: pairingID,
+            publicKeyA: localKey,
+            publicKeyB: remoteKey
+        ).lowercased()
         XCTAssertEqual(
-            record.fingerprint,
-            "7A3F91C25D80B4E6A1B2C3D4E5F60718"
+            try makeRecord(pairingID: pairingID, fingerprint: fingerprint).fingerprint,
+            fingerprint.uppercased()
         )
     }
 
     func testInvalidFingerprintIsRejected() {
+        XCTAssertThrowsError(try makeRecord(fingerprint: "INVALID"))
+    }
+
+    func testMismatchedFingerprintIsRejected() throws {
+        let pairingID = UUID()
+        let otherFingerprint = try PairingFingerprint.generate(
+            pairingID: UUID(),
+            publicKeyA: localKey,
+            publicKeyB: remoteKey
+        )
         XCTAssertThrowsError(
-            try makeRecord(fingerprint: "INVALID")
+            try makeRecord(pairingID: pairingID, fingerprint: otherFingerprint)
         )
     }
 
     func testPairingRecordStoresBothPublicKeys() throws {
-        let localKey = Data(repeating: 1, count: 32)
-        let remoteKey = Data(repeating: 2, count: 32)
-
-        let record = try PairingRecord(
-            pairingID: UUID(),
-            chatID: 100,
-            keyID: "test-key",
-            localPublicKey: localKey,
-            remotePublicKey: remoteKey,
-            fingerprint: "7A3F91C25D80B4E6A1B2C3D4E5F60718"
-        )
-
+        let record = try makeRecord()
         XCTAssertEqual(record.localPublicKey, localKey)
         XCTAssertEqual(record.remotePublicKey, remoteKey)
     }
 
-
     func testDecodingRejectsInvalidChatIdentityAndFingerprint() throws {
-        let invalidChat: [String: Any] = [
-            "pairingID": UUID().uuidString,
-            "chatID": 0,
+        let pairingID = UUID()
+        let validFingerprint = try PairingFingerprint.generate(
+            pairingID: pairingID,
+            publicKeyA: localKey,
+            publicKeyB: remoteKey
+        )
+        let common: [String: Any] = [
+            "pairingID": pairingID.uuidString,
             "keyID": "test-key",
-            "localPublicKey": Data(repeating: 1, count: 32).base64EncodedString(),
-            "remotePublicKey": Data(repeating: 2, count: 32).base64EncodedString(),
-            "fingerprint": "7A3F91C25D80B4E6A1B2C3D4E5F60718",
+            "localPublicKey": localKey.base64EncodedString(),
+            "remotePublicKey": remoteKey.base64EncodedString(),
+            "fingerprint": validFingerprint,
             "status": "pending",
             "createdAt": 0.0,
             "updatedAt": 0.0
         ]
-        let invalidFingerprint: [String: Any] = [
-            "pairingID": UUID().uuidString,
-            "chatID": 100,
-            "keyID": "test-key",
-            "localPublicKey": Data(repeating: 1, count: 32).base64EncodedString(),
-            "remotePublicKey": Data(repeating: 2, count: 32).base64EncodedString(),
-            "fingerprint": "７A3F91C25D80B4E6A1B2C3D4E5F6071",
-            "status": "pending",
-            "createdAt": 0.0,
-            "updatedAt": 0.0
-        ]
+        var invalidChat = common
+        invalidChat["chatID"] = 0
+        var invalidFingerprint = common
+        invalidFingerprint["chatID"] = 100
+        invalidFingerprint["fingerprint"] = "７A3F91C25D80B4E6A1B2C3D4E5F6071"
 
-        XCTAssertThrowsError(
-            try JSONDecoder().decode(
-                PairingRecord.self,
-                from: JSONSerialization.data(withJSONObject: invalidChat)
-            )
+        XCTAssertThrowsError(try JSONDecoder().decode(
+            PairingRecord.self,
+            from: JSONSerialization.data(withJSONObject: invalidChat)
+        ))
+        XCTAssertThrowsError(try JSONDecoder().decode(
+            PairingRecord.self,
+            from: JSONSerialization.data(withJSONObject: invalidFingerprint)
+        ))
+    }
+
+    func testDecodingRejectsUpdatedAtBeforeCreation() throws {
+        let record = try makeRecord()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
+                as? [String: Any]
         )
-        XCTAssertThrowsError(
-            try JSONDecoder().decode(
-                PairingRecord.self,
-                from: JSONSerialization.data(withJSONObject: invalidFingerprint)
-            )
-        )
+        object["createdAt"] = 100.0
+        object["updatedAt"] = 99.0
+        XCTAssertThrowsError(try JSONDecoder().decode(
+            PairingRecord.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        ))
     }
 
     func testCodableRoundTripPreservesUpdatedAt() throws {
         var record = try makeRecord()
         record.status = .verified
-        record.updatedAt = Date(timeIntervalSince1970: 1_700_000_123)
-
+        record.updatedAt = record.createdAt.addingTimeInterval(123)
         let decoded = try JSONDecoder().decode(
             PairingRecord.self,
             from: JSONEncoder().encode(record)
@@ -107,19 +114,22 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertEqual(decoded, record)
     }
 
-    // MARK: - Helpers
-
     private func makeRecord(
-        fingerprint: String = "7A3F91C25D80B4E6A1B2C3D4E5F60718"
+        pairingID: UUID = UUID(),
+        fingerprint: String? = nil
     ) throws -> PairingRecord {
-
-        try PairingRecord(
-            pairingID: UUID(),
+        let actualFingerprint = try fingerprint ?? PairingFingerprint.generate(
+            pairingID: pairingID,
+            publicKeyA: localKey,
+            publicKeyB: remoteKey
+        )
+        return try PairingRecord(
+            pairingID: pairingID,
             chatID: 100,
             keyID: "test-key",
-            localPublicKey: Data(repeating: 1, count: 32),
-            remotePublicKey: Data(repeating: 2, count: 32),
-            fingerprint: fingerprint
+            localPublicKey: localKey,
+            remotePublicKey: remoteKey,
+            fingerprint: actualFingerprint
         )
     }
 }
