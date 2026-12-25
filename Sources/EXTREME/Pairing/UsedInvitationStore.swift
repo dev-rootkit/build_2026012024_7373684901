@@ -11,7 +11,7 @@ final class UsedInvitationStore {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
-    private let lock = NSLock()
+    // Shared across instances so separate managers in this process cannot race on the same file.\n    private static let sharedLock = NSLock()
 
     init(
         fileURL: URL? = nil,
@@ -45,8 +45,8 @@ final class UsedInvitationStore {
     }
 
     func contains(_ id: UUID) throws -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
         return try loadUnlocked().contains(id)
     }
 

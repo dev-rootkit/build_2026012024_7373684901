@@ -42,6 +42,45 @@ final class UsedInvitationStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.markUsed(id))
     }
 
+    func testSeparateStoreInstancesCannotConsumeSameInvitationTwice() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let service = "com.extreme.tests.\\(UUID().uuidString)"
+        let keyStore = PairingIntegrityKeyStore(service: service)
+        _ = try keyStore.loadOrCreateKey()
+        let url = directory.appendingPathComponent("used.json")
+        let first = try UsedInvitationStore(fileURL: url, keyStore: keyStore)
+        let second = try UsedInvitationStore(fileURL: url, keyStore: keyStore)
+        let id = UUID()
+        let resultsLock = NSLock()
+        var successes = 0
+        var alreadyUsed = 0
+
+        DispatchQueue.concurrentPerform(iterations: 2) { index in
+            do {
+                try (index == 0 ? first : second).markUsed(id)
+                resultsLock.lock()
+                successes += 1
+                resultsLock.unlock()
+            } catch EXTREMEError.pairingAlreadyUsed {
+                resultsLock.lock()
+                alreadyUsed += 1
+                resultsLock.unlock()
+            } catch {
+                XCTFail("Unexpected persistence error: \\(error)")
+            }
+        }
+
+        XCTAssertEqual(successes, 1)
+        XCTAssertEqual(alreadyUsed, 1)
+    }
+
     func testTamperedReplayDatabaseIsRejected() throws {
         let (store, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

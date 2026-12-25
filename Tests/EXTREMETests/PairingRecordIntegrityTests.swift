@@ -16,13 +16,20 @@ final class PairingRecordIntegrityTests: XCTestCase {
     }
 
     private func makeRecord() throws -> PairingRecord {
-        try PairingRecord(
-            pairingID: UUID(),
+        let pairingID = UUID()
+        let localKey = Data(repeating: 1, count: 32)
+        let remoteKey = Data(repeating: 2, count: 32)
+        return try PairingRecord(
+            pairingID: pairingID,
             chatID: 100,
             keyID: "integrity-test",
-            localPublicKey: Data(repeating: 1, count: 32),
-            remotePublicKey: Data(repeating: 2, count: 32),
-            fingerprint: String(repeating: "A", count: 32)
+            localPublicKey: localKey,
+            remotePublicKey: remoteKey,
+            fingerprint: PairingFingerprint.generate(
+                pairingID: pairingID,
+                publicKeyA: localKey,
+                publicKeyB: remoteKey
+            )
         )
     }
 

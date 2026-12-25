@@ -12,7 +12,7 @@ final class KeyMetadataRepository {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
-    private let lock = NSLock()
+    // Multiple KeyManager instances may share this repository file.\n    private static let sharedLock = NSLock()
 
     init(
         fileURL: URL? = nil,
@@ -44,8 +44,8 @@ final class KeyMetadataRepository {
     }
 
     func loadAll() throws -> [ManagedKey] {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         guard fileManager.fileExists(atPath: fileURL.path) else {
             return []
