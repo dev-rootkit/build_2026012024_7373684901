@@ -1,8 +1,8 @@
 import Foundation
 
 /// Confirms the complete pairing fingerprint and advances both local records.
-/// The key manager remains the encryption gate: if its durable update fails,
-/// the key stays non-encryptable even if the pairing display record was saved.
+/// The two stores cannot share a filesystem transaction, so this operation is
+/// deliberately retryable and the session factory requires both states verified.
 final class ScopedPairingVerificationService {
     private let keyManager: KeyManager
     private let pairingRecordStore: ScopedPairingRecordStore
@@ -23,7 +23,8 @@ final class ScopedPairingVerificationService {
     ) throws {
         guard let record = try pairingRecordStore.loadAll().first(where: {
             $0.pairingID == pairingID
-        }), record.chat == chat, record.status == .paired else {
+        }), record.chat == chat,
+           record.status == .paired || record.status == .verified else {
             throw EXTREMEError.keyNotFound
         }
 
@@ -35,12 +36,28 @@ final class ScopedPairingVerificationService {
             throw EXTREMEError.keyNotVerified
         }
 
-        var verifiedRecord = record
-        verifiedRecord.status = .verified
-        verifiedRecord.updatedAt = max(now, record.createdAt)
-        try pairingRecordStore.save(verifiedRecord)
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: record.keyID)
+        guard let managedKey = keyManager.scopedKeys[reference],
+              managedKey.state.lifecycle == .active else {
+            throw EXTREMEError.keyNotFound
+        }
 
-        // This is the authoritative send gate. It only transitions paired -> verified.
-        try keyManager.markScopedVerified(in: chat, keyID: record.keyID)
+        // Make the KeyManager send gate authoritative first. If record persistence
+        // then fails, retry can safely finish the record without weakening the gate.
+        switch managedKey.state.trust {
+        case .paired:
+            try keyManager.markScopedVerified(in: chat, keyID: record.keyID)
+        case .verified:
+            break
+        default:
+            throw EXTREMEError.keyNotVerified
+        }
+
+        if record.status != .verified {
+            var verifiedRecord = record
+            verifiedRecord.status = .verified
+            verifiedRecord.updatedAt = max(now, record.createdAt)
+            try pairingRecordStore.save(verifiedRecord)
+        }
     }
 }
