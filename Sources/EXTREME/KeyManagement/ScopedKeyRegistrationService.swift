@@ -1,17 +1,20 @@
 import Foundation
 
-/// Registers a completed pairing as a locally stored, paired-but-unverified key.
-/// Key material is saved first; metadata registration failure rolls it back.
+/// Registers one completed pairing across authenticated pairing metadata,
+/// scoped key metadata, and device-local Keychain material.
 final class ScopedKeyRegistrationService {
     private let keyManager: KeyManager
     private let materialRepository: KeyMaterialRepository
+    private let pairingRecordStore: ScopedPairingRecordStore
 
     init(
         keyManager: KeyManager,
-        materialRepository: KeyMaterialRepository
+        materialRepository: KeyMaterialRepository,
+        pairingRecordStore: ScopedPairingRecordStore
     ) {
         self.keyManager = keyManager
         self.materialRepository = materialRepository
+        self.pairingRecordStore = pairingRecordStore
     }
 
     @discardableResult
@@ -26,16 +29,27 @@ final class ScopedKeyRegistrationService {
 
         let material = try pairing.makeKeyMaterial(keyID: keyID)
         let managedKey = try pairing.makeManagedKey(keyID: keyID, now: now)
+        let pairingRecord = try pairing.makeRecord(keyID: keyID, status: .paired)
 
         guard keyManager.scopedKeys[material.reference] == nil else {
             throw EXTREMEError.invalidConfiguration
         }
 
-        try materialRepository.save(material)
+        // Persist the authenticated pairing transcript first. If any later
+        // operation fails, remove this record and any newly stored key material.
+        try pairingRecordStore.save(pairingRecord)
+        do {
+            try materialRepository.save(material)
+        } catch {
+            try? pairingRecordStore.delete(pairingID: pairing.result.pairingID)
+            throw error
+        }
+
         do {
             try keyManager.addScopedKey(managedKey)
         } catch {
             try? materialRepository.delete(for: material.reference)
+            try? pairingRecordStore.delete(pairingID: pairing.result.pairingID)
             throw error
         }
 
