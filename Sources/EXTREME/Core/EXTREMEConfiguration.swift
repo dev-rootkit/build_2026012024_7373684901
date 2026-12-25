@@ -8,7 +8,7 @@ enum EXTREMEConfiguration {
         static let build = "001"
     }
 
-    enum Protocol {
+    enum ProtocolInfo {
         static let identifier = "EXTREME"
         static let currentVersion: UInt8 = 1
     }
