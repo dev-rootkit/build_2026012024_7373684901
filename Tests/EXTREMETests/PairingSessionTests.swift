@@ -161,7 +161,7 @@ final class PairingSessionTests: XCTestCase {
                 now: createdAt.addingTimeInterval(1)
             )
         ) { error in
-            XCTAssertEqual(error as? EXTREMEError, .invalidMessageEnvelope)
+            XCTAssertEqual(error as? EXTREMEError, .invalidConfiguration)
         }
     }
 
