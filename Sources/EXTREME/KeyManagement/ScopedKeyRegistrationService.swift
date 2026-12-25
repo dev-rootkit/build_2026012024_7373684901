@@ -31,7 +31,10 @@ final class ScopedKeyRegistrationService {
         let managedKey = try pairing.makeManagedKey(keyID: keyID, now: now)
         let pairingRecord = try pairing.makeRecord(keyID: keyID, status: .paired)
 
-        guard keyManager.scopedKeys[material.reference] == nil else {
+        guard keyManager.scopedKeys[material.reference] == nil,
+              !(try pairingRecordStore.loadAll().contains {
+                  $0.pairingID == pairing.result.pairingID
+              }) else {
             throw EXTREMEError.invalidConfiguration
         }
 
