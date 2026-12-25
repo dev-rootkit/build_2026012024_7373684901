@@ -57,7 +57,12 @@ final class KeyAccessService {
             throw EXTREMEError.keyNotVerified
         }
         let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
-        return try materialRepository.load(for: reference)
+        guard let managedKey = keyManager.scopedKeys[reference] else {
+            throw EXTREMEError.keyNotFound
+        }
+        let key = try materialRepository.load(for: reference)
+        try validate(key, against: managedKey)
+        return key
     }
 
     func decryptionKey(
@@ -71,6 +76,23 @@ final class KeyAccessService {
             throw EXTREMEError.keyRevoked
         }
         let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
-        return try materialRepository.load(for: reference)
+        guard let managedKey = keyManager.scopedKeys[reference] else {
+            throw EXTREMEError.keyNotFound
+        }
+        let key = try materialRepository.load(for: reference)
+        try validate(key, against: managedKey)
+        return key
+    }
+
+    /// Revalidate the loaded secret on every access, not only when a session opens.
+    /// This also catches a Keychain item being replaced after session creation.
+    private func validate(_ key: SymmetricKey, against managedKey: ScopedManagedKey) throws {
+        let secret = key.withUnsafeBytes { Data($0) }
+        let fingerprint = SHA256.hash(data: secret)
+            .map { String(format: "%02X", $0) }
+            .joined()
+        guard fingerprint == managedKey.fingerprint else {
+            throw EXTREMEError.keyNotVerified
+        }
     }
 }
