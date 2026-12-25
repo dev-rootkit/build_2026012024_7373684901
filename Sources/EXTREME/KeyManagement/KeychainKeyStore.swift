@@ -124,7 +124,7 @@ final class KeychainKeyStore {
     }
 
     private func legacyAccount(for reference: ChatKeyReference) -> String {
-        "legacy-v1:\(reference.chatID):\(reference.keyID)"
+        "\(reference.chatID):\(reference.keyID)"
     }
 
     private func scopedAccount(for reference: ScopedChatKeyReference) -> String {
