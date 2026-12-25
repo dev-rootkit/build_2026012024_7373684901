@@ -28,6 +28,8 @@ final class ProtectedTextMessageService {
         self.algorithm = algorithm
     }
 
+    /// Legacy V1 only. Do not use for new integrations; it binds only a numeric chat ID.
+    @available(*, deprecated, message: "Use the session-bound V2 API with ScopedConversationSession.")
     func protect(
         _ plaintext: String,
         chatID: Int64,
@@ -69,6 +71,8 @@ final class ProtectedTextMessageService {
         return transportText
     }
 
+    /// Legacy V1 only. Do not use for new integrations; it binds only a numeric chat ID.
+    @available(*, deprecated, message: "Use the session-bound V2 API with ScopedConversationSession.")
     func unprotect(
         _ transportText: String,
         chatID: Int64,
@@ -129,6 +133,8 @@ final class ProtectedTextMessageService {
 
     // MARK: - Composite-identity v2 transport
 
+    /// Transitional V2 API. Prefer the overload that accepts a validated session.
+    @available(*, deprecated, message: "Use protect(_:in:mode:) with a validated ScopedConversationSession.")
     func protect(
         _ plaintext: String,
         chat: TelegramChatIdentity,
@@ -169,6 +175,8 @@ final class ProtectedTextMessageService {
         return transportText
     }
 
+    /// Transitional V2 API. Prefer the overload that accepts a validated session.
+    @available(*, deprecated, message: "Use unprotect(_:in:) with a validated ScopedConversationSession.")
     func unprotect(
         _ transportText: String,
         chat: TelegramChatIdentity,
