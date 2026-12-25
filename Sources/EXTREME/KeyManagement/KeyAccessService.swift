@@ -44,3 +44,34 @@ final class KeyAccessService {
         return try materialRepository.load(for: reference)
     }
 }
+
+    // MARK: - Composite-identity v2 access
+
+    func encryptionKey(
+        for chat: TelegramChatIdentity,
+        keyID: String
+    ) throws -> SymmetricKey {
+        guard keyManager.hasPersistentScopedMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        guard keyManager.canEncrypt(in: chat, using: keyID) else {
+            throw EXTREMEError.keyNotVerified
+        }
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        return try materialRepository.load(for: reference)
+    }
+
+    func decryptionKey(
+        for chat: TelegramChatIdentity,
+        keyID: String
+    ) throws -> SymmetricKey {
+        guard keyManager.hasPersistentScopedMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        guard keyManager.canDecrypt(in: chat, using: keyID) else {
+            throw EXTREMEError.keyRevoked
+        }
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        return try materialRepository.load(for: reference)
+    }
+}
