@@ -13,6 +13,10 @@ final class KeyManager {
     private(set) var keys: [ChatKeyReference: ManagedKey] = [:]
     private var metadataRepository: KeyMetadataRepository?
 
+    var hasPersistentMetadataStore: Bool {
+        metadataRepository != nil
+    }
+
     /// Loads authenticated metadata and enables persistence for subsequent changes.
     func restore(from repository: KeyMetadataRepository) throws {
         let restoredKeys = try repository.loadAll()
