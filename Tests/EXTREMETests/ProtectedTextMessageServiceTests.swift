@@ -239,6 +239,9 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let conversationID = UUID()
         let keyID = "composite-roundtrip"
         let secret = Data(repeating: 0x5c, count: 32)
+        let secretFingerprint = SHA256.hash(data: secret)
+            .map { String(format: "%02X", $0) }
+            .joined()
         let now = Date()
 
         for chat in [chatA, chatB] {
@@ -253,7 +256,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
                         createdAt: now,
                         updatedAt: now
                     ),
-                    fingerprint: String(repeating: "A", count: 64)
+                    fingerprint: secretFingerprint
                 )
             )
         }
