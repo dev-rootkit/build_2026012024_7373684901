@@ -36,6 +36,21 @@ struct TelegramChatIdentity: Codable, Equatable, Hashable {
     /// Canonical, versioned bytes for cryptographic context binding.
     /// Integers use big-endian two's-complement representation; namespace
     /// uses its stable UTF-8 raw value with a UInt16 length prefix.
+    private enum CodingKeys: String, CodingKey {
+        case accountID
+        case peerNamespace
+        case peerID
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            accountID: container.decode(Int64.self, forKey: .accountID),
+            peerNamespace: container.decode(TelegramPeerNamespace.self, forKey: .peerNamespace),
+            peerID: container.decode(Int64.self, forKey: .peerID)
+        )
+    }
+
     var authenticatedContext: Data {
         var result = Self.contextDomain
         result.append(0x01)
@@ -66,5 +81,18 @@ struct ScopedChatKeyReference: Codable, Equatable, Hashable {
         }
         self.chat = chat
         self.keyID = keyID
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case chat
+        case keyID
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            chat: container.decode(TelegramChatIdentity.self, forKey: .chat),
+            keyID: container.decode(String.self, forKey: .keyID)
+        )
     }
 }
