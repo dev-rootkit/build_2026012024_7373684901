@@ -3,6 +3,15 @@ import CryptoKit
 @testable import EXTREME
 
 final class ScopedKeyMaterialTests: XCTestCase {
+    private func keyData(_ key: SymmetricKey) -> Data {
+        key.withUnsafeBytes { bytes in
+            guard let baseAddress = bytes.baseAddress else {
+                return Data()
+            }
+            return Data(bytes: baseAddress, count: bytes.count)
+        }
+    }
+
     func testScopedKeychainEntriesAreSeparatedByAccountAndPeerNamespace() throws {
         let service = "com.extreme.tests.scoped.\(UUID().uuidString)"
         let store = KeychainKeyStore(service: service)
@@ -35,15 +44,15 @@ final class ScopedKeyMaterialTests: XCTestCase {
         try repository.save(ScopedKeyMaterial(reference: referenceChannel, secret: secretChannel))
 
         XCTAssertEqual(
-            try repository.load(for: referenceA).withUnsafeBytes { Data($0) },
+            keyData(try repository.load(for: referenceA)),
             secretA
         )
         XCTAssertEqual(
-            try repository.load(for: referenceB).withUnsafeBytes { Data($0) },
+            keyData(try repository.load(for: referenceB)),
             secretB
         )
         XCTAssertEqual(
-            try repository.load(for: referenceChannel).withUnsafeBytes { Data($0) },
+            keyData(try repository.load(for: referenceChannel)),
             secretChannel
         )
     }
@@ -70,11 +79,11 @@ final class ScopedKeyMaterialTests: XCTestCase {
         try repository.save(ScopedKeyMaterial(reference: scoped, secret: scopedSecret))
 
         XCTAssertEqual(
-            try repository.load(for: legacy).withUnsafeBytes { Data($0) },
+            keyData(try repository.load(for: legacy)),
             legacySecret
         )
         XCTAssertEqual(
-            try repository.load(for: scoped).withUnsafeBytes { Data($0) },
+            keyData(try repository.load(for: scoped)),
             scopedSecret
         )
     }
