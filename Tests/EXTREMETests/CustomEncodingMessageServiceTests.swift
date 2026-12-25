@@ -15,7 +15,7 @@ final class CustomEncodingMessageServiceTests: XCTestCase {
 
     func testCustomEncodingRejectsUnrepresentableText() {
         XCTAssertThrowsError(
-            try CustomEncodingMessageService.encodeForTransport("Emoji 👋")
+            try CustomEncodingMessageService.encodeForTransport("Emoji 🐘")
         )
     }
 
