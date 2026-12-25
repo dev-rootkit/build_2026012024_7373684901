@@ -11,8 +11,9 @@ enum TelegramPeerNamespace: String, Codable, CaseIterable {
 /// Composite identity for one chat in one local Telegram account.
 ///
 /// Telegram peer IDs are not globally unique across accounts or peer
-/// namespaces. This value is the required boundary for key lookup and AEAD
-/// associated data in the next storage/protocol migration.
+/// namespaces. This value scopes local key lookup and persistent metadata.
+/// It is not used as shared message AAD because the two participants have
+/// different local account and peer identifiers.
 struct TelegramChatIdentity: Codable, Equatable, Hashable {
     private static let contextDomain = Data("EXTREME-CHAT-IDENTITY-V1".utf8)
 
