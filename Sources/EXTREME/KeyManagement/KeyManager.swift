@@ -11,6 +11,29 @@ struct ManagedKey: Codable, Equatable {
 final class KeyManager {
 
     private(set) var keys: [ChatKeyReference: ManagedKey] = [:]
+    private var metadataRepository: KeyMetadataRepository?
+
+    /// Loads authenticated metadata and enables persistence for subsequent changes.
+    func restore(from repository: KeyMetadataRepository) throws {
+        let restoredKeys = try repository.loadAll()
+        var restored: [ChatKeyReference: ManagedKey] = [:]
+        for key in restoredKeys {
+            let reference = try ChatKeyReference(
+                chatID: key.chatID,
+                keyID: key.state.keyID
+            )
+            guard restored[reference] == nil else {
+                throw EXTREMEError.invalidConfiguration
+            }
+            restored[reference] = key
+        }
+        self.keys = restored
+        self.metadataRepository = repository
+    }
+
+    private func persist(_ key: ManagedKey) throws {
+        try metadataRepository?.save(key)
+    }
 
     // MARK: - Add Key
 
@@ -25,6 +48,7 @@ final class KeyManager {
             throw EXTREMEError.invalidConfiguration
         }
 
+        try persist(key)
         keys[reference] = key
     }
 
@@ -140,6 +164,7 @@ final class KeyManager {
             fingerprint: key.fingerprint
         )
 
+        try persist(key)
         keys[reference] = key
     }
 
@@ -171,6 +196,7 @@ final class KeyManager {
             fingerprint: key.fingerprint
         )
 
+        try persist(key)
         keys[reference] = key
     }
 
@@ -201,6 +227,7 @@ final class KeyManager {
             fingerprint: key.fingerprint
         )
 
+        try persist(key)
         keys[reference] = key
     }
 }
