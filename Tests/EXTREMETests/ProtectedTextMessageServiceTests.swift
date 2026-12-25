@@ -206,4 +206,158 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
             )
         )
     }
+
+    func testCompositeIdentityTextRoundTripsAndBindsAccountAndNamespace() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let metadata = try ScopedKeyMetadataRepository(
+            fileURL: directory.appendingPathComponent("scoped-metadata-v2.json"),
+            integrityKey: SymmetricKey(data: Data(repeating: 0x41, count: 32))
+        )
+        let manager = KeyManager()
+        try manager.restoreScoped(from: metadata)
+
+        let chatA = try TelegramChatIdentity(
+            accountID: 1001,
+            peerNamespace: .user,
+            peerID: 77
+        )
+        let chatB = try TelegramChatIdentity(
+            accountID: 2002,
+            peerNamespace: .user,
+            peerID: 77
+        )
+        let channel = try TelegramChatIdentity(
+            accountID: 1001,
+            peerNamespace: .channel,
+            peerID: 77
+        )
+        let keyID = "composite-roundtrip"
+        let secret = Data(repeating: 0x5c, count: 32)
+        let now = Date()
+
+        for chat in [chatA, chatB, channel] {
+            let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+            try manager.addScopedKey(
+                ScopedManagedKey(
+                    reference: reference,
+                    state: KeyState(
+                        keyID: keyID,
+                        lifecycle: .active,
+                        trust: .verified,
+                        createdAt: now,
+                        updatedAt: now
+                    ),
+                    fingerprint: String(repeating: "A", count: 64)
+                )
+            )
+        }
+
+        let materials = KeyMaterialRepository(
+            store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
+        )
+        for chat in [chatA, chatB, channel] {
+            let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+            try materials.save(ScopedKeyMaterial(reference: reference, secret: secret))
+        }
+        defer {
+            for chat in [chatA, chatB, channel] {
+                if let reference = try? ScopedChatKeyReference(chat: chat, keyID: keyID) {
+                    try? materials.delete(for: reference)
+                }
+            }
+        }
+
+        let service = ProtectedTextMessageService(
+            keyAccess: KeyAccessService(
+                keyManager: manager,
+                materialRepository: materials
+            )
+        )
+        let original = "Scoped identity — привет 👋"
+        let protected = try service.protect(
+            original,
+            chat: chatA,
+            keyID: keyID,
+            mode: .encryptedAndCustomEncoded
+        )
+
+        XCTAssertEqual(
+            try service.unprotect(protected, chat: chatA, keyID: keyID),
+            original
+        )
+        XCTAssertThrowsError(
+            try service.unprotect(protected, chat: chatB, keyID: keyID)
+        )
+        XCTAssertThrowsError(
+            try service.unprotect(protected, chat: channel, keyID: keyID)
+        )
+    }
+
+    func testCompositeIdentityRequiresVerifiedScopedKey() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let metadata = try ScopedKeyMetadataRepository(
+            fileURL: directory.appendingPathComponent("scoped-metadata-v2.json"),
+            integrityKey: SymmetricKey(data: Data(repeating: 0x42, count: 32))
+        )
+        let manager = KeyManager()
+        try manager.restoreScoped(from: metadata)
+        let chat = try TelegramChatIdentity(
+            accountID: 303,
+            peerNamespace: .legacyGroup,
+            peerID: 404
+        )
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: "pending-key")
+        let now = Date()
+        try manager.addScopedKey(
+            ScopedManagedKey(
+                reference: reference,
+                state: KeyState(
+                    keyID: "pending-key",
+                    lifecycle: .active,
+                    trust: .paired,
+                    createdAt: now,
+                    updatedAt: now
+                ),
+                fingerprint: String(repeating: "C", count: 64)
+            )
+        )
+        let materials = KeyMaterialRepository(
+            store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
+        )
+        try materials.save(
+            ScopedKeyMaterial(
+                reference: reference,
+                secret: Data(repeating: 0x2a, count: 32)
+            )
+        )
+        defer { try? materials.delete(for: reference) }
+
+        let service = ProtectedTextMessageService(
+            keyAccess: KeyAccessService(
+                keyManager: manager,
+                materialRepository: materials
+            )
+        )
+        XCTAssertThrowsError(
+            try service.protect(
+                "not-yet-verified",
+                chat: chat,
+                keyID: "pending-key",
+                mode: .encrypted
+            )
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
+        }
+    }
+
 }
