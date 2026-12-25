@@ -99,12 +99,8 @@ final class PairingManagerTests: XCTestCase {
 
         _ = try firstResponder.complete()
 
-        let secondResponder = try manager.createResponderSession(
-            from: initiation.invitation
-        )
-
         XCTAssertThrowsError(
-            try secondResponder.complete()
+            try manager.createResponderSession(from: initiation.invitation)
         ) { error in
             XCTAssertEqual(
                 error as? EXTREMEError,
