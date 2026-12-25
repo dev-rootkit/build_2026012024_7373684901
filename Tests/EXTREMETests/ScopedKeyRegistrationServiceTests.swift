@@ -28,15 +28,32 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         return (manager, directory)
     }
 
+    private func makePairingStore(at directory: URL) throws -> ScopedPairingRecordStore {
+        try ScopedPairingRecordStore(
+            fileURL: directory.appendingPathComponent("pairings-v2.json"),
+            keyStore: PairingIntegrityKeyStore(
+                service: "com.extreme.tests.\(UUID().uuidString)"
+            )
+        )
+    }
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
     func testRegistrationStoresPairedKeyButDoesNotEnableEncryption() throws {
-        let (manager, _) = try makeManager()
+        let (manager, directory) = try makeManager()
         let serviceName = "com.extreme.tests.\(UUID().uuidString)"
         let materialRepository = KeyMaterialRepository(
             store: KeychainKeyStore(service: serviceName)
         )
         let service = ScopedKeyRegistrationService(
             keyManager: manager,
-            materialRepository: materialRepository
+            materialRepository: materialRepository,
+            pairingRecordStore: try makePairingStore(at: directory)
         )
         let chat = try TelegramChatIdentity(
             accountID: 100,
@@ -51,6 +68,12 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "registered-key"))
         XCTAssertTrue(manager.canDecrypt(in: chat, using: "registered-key"))
 
+        let storedPairings = try makePairingStore(at: directory).loadAll()
+        XCTAssertEqual(storedPairings.count, 1)
+        XCTAssertEqual(storedPairings[0].pairingID, pairing.conversationID)
+        XCTAssertEqual(storedPairings[0].chat, chat)
+        XCTAssertEqual(storedPairings[0].keyID, "registered-key")
+
         let loadedSecret = try materialRepository.load(for: managed.reference)
         let expectedSecret = pairing.result.sharedKey.withUnsafeBytes { Data($0) }
         XCTAssertEqual(loadedSecret.withUnsafeBytes { Data($0) }, expectedSecret)
@@ -62,12 +85,14 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
 
     func testRegistrationRequiresPersistentScopedMetadata() throws {
         let manager = KeyManager()
+        let directory = try makeTemporaryDirectory()
         let materialRepository = KeyMaterialRepository(
             store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
         )
         let service = ScopedKeyRegistrationService(
             keyManager: manager,
-            materialRepository: materialRepository
+            materialRepository: materialRepository,
+            pairingRecordStore: try makePairingStore(at: directory)
         )
         let chat = try TelegramChatIdentity(
             accountID: 1,
@@ -83,13 +108,14 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
     }
 
     func testDuplicateRegistrationDoesNotOverwriteExistingKey() throws {
-        let (manager, _) = try makeManager()
+        let (manager, directory) = try makeManager()
         let materialRepository = KeyMaterialRepository(
             store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
         )
         let service = ScopedKeyRegistrationService(
             keyManager: manager,
-            materialRepository: materialRepository
+            materialRepository: materialRepository,
+            pairingRecordStore: try makePairingStore(at: directory)
         )
         let chat = try TelegramChatIdentity(
             accountID: 8,
