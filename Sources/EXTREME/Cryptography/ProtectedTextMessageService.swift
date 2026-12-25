@@ -48,7 +48,7 @@ final class ProtectedTextMessageService {
 
         // The authenticated plaintext header lets the receiver determine
         // the decoding mode without relying on its current composer setting.
-        let payload = Data("EXTREME-TEXT-V1\\n\\(modeMarker)\\n\\(content)".utf8)
+        let payload = Data("EXTREME-TEXT-V1\n\(modeMarker)\n\(content)".utf8)
         let key = try keyAccess.encryptionKey(for: chatID, keyID: keyID)
         let envelope = try EncryptionEngine.encrypt(
             payload,
@@ -98,7 +98,7 @@ final class ProtectedTextMessageService {
             throw EXTREMEError.decodingFailed
         }
 
-        let components = payload.split(separator: "\\n", maxSplits: 2, omittingEmptySubsequences: false)
+        let components = payload.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
         guard components.count == 3, components[0] == "EXTREME-TEXT-V1" else {
             throw EXTREMEError.invalidMessageEnvelope
         }
