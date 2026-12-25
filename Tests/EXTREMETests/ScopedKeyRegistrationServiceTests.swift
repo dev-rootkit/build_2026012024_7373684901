@@ -111,6 +111,23 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         XCTAssertEqual(session.conversationID, pairing.conversationID)
         XCTAssertEqual(session.keyID, "registered-key")
 
+        let textService = ProtectedTextMessageService(
+            keyAccess: KeyAccessService(
+                keyManager: manager,
+                materialRepository: materialRepository
+            )
+        )
+        let originalText = "Проверка сессии EXTREME 🔐"
+        let protectedText = try textService.protect(
+            originalText,
+            in: session,
+            mode: .encryptedAndCustomEncoded
+        )
+        XCTAssertEqual(
+            try textService.unprotect(protectedText, in: session),
+            originalText
+        )
+
         let wrongChat = try TelegramChatIdentity(
             accountID: 999,
             peerNamespace: .user,
