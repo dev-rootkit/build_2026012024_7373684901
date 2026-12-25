@@ -30,6 +30,14 @@ final class MessageEnvelopeCodecTests: XCTestCase {
         )
     }
 
+    func testDecoderRejectsInputLargerThanMaximumEnvelope() throws {
+        let oversized = Data(
+            repeating: 0,
+            count: 7 + 1 + 1 + 2 + 256 + 12 + 4 + MessageEnvelopeCodec.maximumCiphertextLength + 17
+        )
+        XCTAssertThrowsError(try MessageEnvelopeCodec.decode(oversized))
+    }
+
     func testDecoderRejectsTrailingBytes() throws {
         var encoded = try MessageEnvelopeCodec.encode(makeEnvelope())
         encoded.append(0xff)
