@@ -99,6 +99,41 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         )
         XCTAssertTrue(manager.canEncrypt(in: chat, using: "registered-key"))
         XCTAssertEqual(try pairingStore.loadAll().first?.status, .verified)
+
+        let session = try ScopedConversationSession.open(
+            pairingID: pairing.conversationID,
+            in: chat,
+            pairingRecordStore: pairingStore,
+            keyManager: manager,
+            materialRepository: materialRepository
+        )
+        XCTAssertEqual(session.chat, chat)
+        XCTAssertEqual(session.conversationID, pairing.conversationID)
+        XCTAssertEqual(session.keyID, "registered-key")
+
+        let wrongChat = try TelegramChatIdentity(
+            accountID: 999,
+            peerNamespace: .user,
+            peerID: 200
+        )
+        XCTAssertThrowsError(
+            try ScopedConversationSession.open(
+                pairingID: pairing.conversationID,
+                in: wrongChat,
+                pairingRecordStore: pairingStore,
+                keyManager: manager,
+                materialRepository: materialRepository
+            )
+        )
+        XCTAssertThrowsError(
+            try ScopedConversationSession.open(
+                pairingID: UUID(),
+                in: chat,
+                pairingRecordStore: pairingStore,
+                keyManager: manager,
+                materialRepository: materialRepository
+            )
+        )
         try materialRepository.delete(for: managed.reference)
     }
 
