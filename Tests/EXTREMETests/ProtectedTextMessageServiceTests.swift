@@ -73,8 +73,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let restored = try fixture.service.unprotect(
             protected,
             chatID: 501,
-            keyID: "roundtrip-key",
-            mode: .encrypted
+            keyID: "roundtrip-key"
         )
         XCTAssertEqual(restored, original)
     }
@@ -93,8 +92,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let restored = try fixture.service.unprotect(
             protected,
             chatID: 501,
-            keyID: "roundtrip-key",
-            mode: .encryptedAndCustomEncoded
+            keyID: "roundtrip-key"
         )
         XCTAssertEqual(restored, original)
     }
@@ -113,8 +111,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
             try fixture.service.unprotect(
                 protected,
                 chatID: 502,
-                keyID: "roundtrip-key",
-                mode: .encrypted
+                keyID: "roundtrip-key"
             )
         )
     }
@@ -127,8 +124,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
             try fixture.service.unprotect(
                 "EXTREME1:not*base64",
                 chatID: 501,
-                keyID: "roundtrip-key",
-                mode: .encrypted
+                keyID: "roundtrip-key"
             )
         )
     }
