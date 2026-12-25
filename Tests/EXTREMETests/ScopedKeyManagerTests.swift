@@ -41,7 +41,7 @@ final class ScopedKeyManagerTests: XCTestCase {
                 createdAt: now,
                 updatedAt: now
             ),
-            fingerprint: "1234567890ABCDEF"
+            fingerprint: "1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF"
         )
     }
 
