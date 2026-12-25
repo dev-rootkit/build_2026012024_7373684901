@@ -27,11 +27,19 @@ final class ScopedKeyMetadataRepository {
         integrityKey: SymmetricKey? = nil
     ) throws {
         self.fileManager = fileManager
+        let masterKey: SymmetricKey
         if let integrityKey {
-            self.integrityKey = integrityKey
+            masterKey = integrityKey
         } else {
-            self.integrityKey = try PairingIntegrityKeyStore().loadOrCreateKey()
+            masterKey = try PairingIntegrityKeyStore().loadOrCreateKey()
         }
+        // Domain-separate the v2 metadata MAC key from pairing/replay stores.
+        self.integrityKey = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: masterKey,
+            salt: Data("EXTREME-METADATA-V2-SALT".utf8),
+            info: Data("EXTREME-SCOPED-KEY-METADATA-HMAC".utf8),
+            outputByteCount: 32
+        )
 
         if let fileURL {
             self.fileURL = fileURL
