@@ -11,13 +11,53 @@ final class KeychainKeyStore {
         self.service = service
     }
 
+    // MARK: - Legacy numeric-chat references
+
     func save(
         _ data: Data,
         for reference: ChatKeyReference
     ) throws {
+        try save(data, account: legacyAccount(for: reference))
+    }
 
-        let account = makeAccount(for: reference)
+    func load(
+        for reference: ChatKeyReference
+    ) throws -> Data {
+        try load(account: legacyAccount(for: reference))
+    }
 
+    func delete(
+        for reference: ChatKeyReference
+    ) throws {
+        try delete(account: legacyAccount(for: reference))
+    }
+
+    // MARK: - Composite chat references
+
+    /// Stores scoped key material in a separate v2 Keychain namespace.
+    /// No legacy numeric-chat item is read or overwritten by these methods.
+    func save(
+        _ data: Data,
+        for reference: ScopedChatKeyReference
+    ) throws {
+        try save(data, account: scopedAccount(for: reference))
+    }
+
+    func load(
+        for reference: ScopedChatKeyReference
+    ) throws -> Data {
+        try load(account: scopedAccount(for: reference))
+    }
+
+    func delete(
+        for reference: ScopedChatKeyReference
+    ) throws {
+        try delete(account: scopedAccount(for: reference))
+    }
+
+    // MARK: - Keychain primitives
+
+    private func save(_ data: Data, account: String) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -37,19 +77,12 @@ final class KeychainKeyStore {
 
         if updateStatus == errSecItemNotFound {
             var newItem = query
-            attributes.forEach {
-                newItem[$0.key] = $0.value
-            }
+            attributes.forEach { newItem[$0.key] = $0.value }
 
-            let status = SecItemAdd(
-                newItem as CFDictionary,
-                nil
-            )
-
+            let status = SecItemAdd(newItem as CFDictionary, nil)
             guard status == errSecSuccess else {
                 throw EXTREMEError.operationUnavailable
             }
-
             return
         }
 
@@ -58,59 +91,44 @@ final class KeychainKeyStore {
         }
     }
 
-    func load(
-        for reference: ChatKeyReference
-    ) throws -> Data {
-
+    private func load(account: String) throws -> Data {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String:
-                makeAccount(for: reference),
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
 
         var result: CFTypeRef?
-
-        let status = SecItemCopyMatching(
-            query as CFDictionary,
-            &result
-        )
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
 
         guard status == errSecSuccess,
               let data = result as? Data else {
             throw EXTREMEError.keyNotFound
         }
-
         return data
     }
 
-    func delete(
-        for reference: ChatKeyReference
-    ) throws {
-
+    private func delete(account: String) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String:
-                makeAccount(for: reference)
+            kSecAttrAccount as String: account
         ]
 
-        let status = SecItemDelete(
-            query as CFDictionary
-        )
-
-        guard status == errSecSuccess ||
-              status == errSecItemNotFound else {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
             throw EXTREMEError.operationUnavailable
         }
     }
 
-    private func makeAccount(
-        for reference: ChatKeyReference
-    ) -> String {
+    private func legacyAccount(for reference: ChatKeyReference) -> String {
+        "legacy-v1:\(reference.chatID):\(reference.keyID)"
+    }
 
-        "\(reference.chatID):\(reference.keyID)"
+    private func scopedAccount(for reference: ScopedChatKeyReference) -> String {
+        let identity = reference.chat.authenticatedContext.base64EncodedString()
+        return "scoped-v2:\(identity):\(reference.keyID)"
     }
 }
