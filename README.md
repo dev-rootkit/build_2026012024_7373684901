@@ -73,3 +73,9 @@ The current module key reference and AEAD context use only a numeric chat identi
 `KeychainKeyStore` now has a distinct scoped-v2 namespace keyed by the canonical `TelegramChatIdentity` bytes plus key ID. The legacy numeric-chat account naming remains unchanged so existing Keychain entries are not orphaned by this groundwork. `ScopedKeyMaterial` and `KeyMaterialRepository` expose save/load/delete operations for scoped references, with tests for isolation across accounts and peer namespaces and for separation from legacy entries.
 
 This does not yet migrate authenticated metadata, `KeyManager`, pairing records, or protected-message AAD. The scoped Keychain API must not be used for production sends until those layers are migrated together and tested.
+
+### Versioned scoped key metadata (schema v2)
+
+`ScopedKeyMetadataRepository` stores non-secret key metadata in a dedicated `scoped-key-metadata-v2.json` file. Its authenticated payload carries an explicit schema version (`2`), validates unique composite chat/key references, writes atomically, and derives a domain-separated HMAC key from the local integrity key. `ScopedManagedKey` validates that its embedded key ID matches the scoped reference and normalizes the fingerprint.
+
+The legacy `key-metadata.json` file and `KeyMetadataRepository` are unchanged. There is deliberately no automatic migration from legacy numeric `chatID` metadata: the old format does not contain enough information to infer the Telegram account and peer namespace safely. The scoped metadata repository is groundwork only; the current `KeyManager`, pairing records, and protected-message service still use legacy identifiers.
