@@ -79,3 +79,9 @@ This does not yet migrate authenticated metadata, `KeyManager`, pairing records,
 `ScopedKeyMetadataRepository` stores non-secret key metadata in a dedicated `scoped-key-metadata-v2.json` file. Its authenticated payload carries an explicit schema version (`2`), validates unique composite chat/key references, writes atomically, and derives a domain-separated HMAC key from the local integrity key. `ScopedManagedKey` validates that its embedded key ID matches the scoped reference and normalizes the fingerprint.
 
 The legacy `key-metadata.json` file and `KeyMetadataRepository` are unchanged. There is deliberately no automatic migration from legacy numeric `chatID` metadata: the old format does not contain enough information to infer the Telegram account and peer namespace safely. The scoped metadata repository is groundwork only; the current `KeyManager`, pairing records, and protected-message service still use legacy identifiers.
+
+### Composite-identity pairing metadata (schema v2)
+
+`ScopedPairingRecord` and `ScopedPairingRecordStore` persist pairing records bound to `TelegramChatIdentity` (local account ID, peer namespace, and peer ID). The store uses a separate `scoped-pairings-v2.json` file, explicit schema version `2`, atomic writes, unique pairing IDs, HMAC-SHA256 authentication, and a domain-separated HKDF-derived authentication key. The legacy `pairings.json` / `PairingRecord` format remains unchanged and is not automatically mapped to a composite identity.
+
+This is persistence groundwork only: the current `PairingManager`, invitation/session flow, and `PairingRecord` consumers have not yet been migrated to scoped records. Do not treat the scoped store alone as a completed end-to-end pairing workflow.
