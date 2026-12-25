@@ -85,3 +85,9 @@ The legacy `key-metadata.json` file and `KeyMetadataRepository` are unchanged. T
 `ScopedPairingRecord` and `ScopedPairingRecordStore` persist pairing records bound to `TelegramChatIdentity` (local account ID, peer namespace, and peer ID). The store uses a separate `scoped-pairings-v2.json` file, explicit schema version `2`, atomic writes, unique pairing IDs, HMAC-SHA256 authentication, and a domain-separated HKDF-derived authentication key. The legacy `pairings.json` / `PairingRecord` format remains unchanged and is not automatically mapped to a composite identity.
 
 This is persistence groundwork only: the current `PairingManager`, invitation/session flow, and `PairingRecord` consumers have not yet been migrated to scoped records. Do not treat the scoped store alone as a completed end-to-end pairing workflow.
+
+### Scoped pairing registration
+
+`ScopedPairingManager` wraps the existing X25519/HKDF pairing sessions and tags each participant's result with that installation's local `TelegramChatIdentity`. The local account ID and peer ID are intentionally not added to the shared KDF transcript: these identifiers describe each participant's local Telegram view and can differ between devices, which would otherwise cause key derivation to disagree. The negotiated shared secret is instead stored under each participant's own composite Keychain reference.
+
+`ScopedPairingResult` can produce a locally scoped pairing record, scoped Keychain material, and a `ScopedManagedKey`. A completed pairing is registered as `paired`, not `verified`; `canEncrypt` remains false until the full fingerprint is independently compared and the key is explicitly marked verified. `ScopedKeyRegistrationService` writes secret material to Keychain first and rolls it back if metadata registration fails. This does not yet connect the flow to Telegram UI or the message transport.
