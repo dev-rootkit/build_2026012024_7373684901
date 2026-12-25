@@ -141,7 +141,7 @@ final class PairingRecordStoreTests: XCTestCase {
                 let record = try PairingRecord(
                     pairingID: pairingID,
                     chatID: Int64(index + 1),
-                    keyID: "key-\\(index)",
+                    keyID: "key-\(index)",
                     localPublicKey: localKey,
                     remotePublicKey: remoteKey,
                     fingerprint: PairingFingerprint.generate(
