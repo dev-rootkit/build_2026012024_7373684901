@@ -7,6 +7,7 @@ enum MessageEnvelopeCodec {
     private static let magic = Array("EXTREME".utf8)
     static let maximumCiphertextLength = 1_048_576
     private static let maximumKeyIDLength = 256
+    private static let maximumEncodedLength = 7 + 1 + 1 + 2 + maximumKeyIDLength + 12 + 4 + maximumCiphertextLength + 16
 
     static func encode(_ envelope: MessageEnvelope) throws -> Data {
         try envelope.validate()
@@ -39,6 +40,10 @@ enum MessageEnvelopeCodec {
     }
 
     static func decode(_ data: Data) throws -> MessageEnvelope {
+        // Bound input before materializing an attacker-controlled byte array.
+        guard data.count <= maximumEncodedLength else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
         let bytes = Array(data)
         var offset = 0
 
