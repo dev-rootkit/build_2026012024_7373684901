@@ -1,0 +1,40 @@
+import Foundation
+import CryptoKit
+
+/// Central gate that requires both trusted metadata and locally available key material.
+final class KeyAccessService {
+    private let keyManager: KeyManager
+    private let materialRepository: KeyMaterialRepository
+
+    init(
+        keyManager: KeyManager,
+        materialRepository: KeyMaterialRepository
+    ) {
+        self.keyManager = keyManager
+        self.materialRepository = materialRepository
+    }
+
+    func encryptionKey(
+        for chatID: Int64,
+        keyID: String
+    ) throws -> SymmetricKey {
+        guard keyManager.canEncrypt(in: chatID, using: keyID) else {
+            throw EXTREMEError.keyNotVerified
+        }
+
+        let reference = try ChatKeyReference(chatID: chatID, keyID: keyID)
+        return try materialRepository.load(for: reference)
+    }
+
+    func decryptionKey(
+        for chatID: Int64,
+        keyID: String
+    ) throws -> SymmetricKey {
+        guard keyManager.canDecrypt(in: chatID, using: keyID) else {
+            throw EXTREMEError.keyRevoked
+        }
+
+        let reference = try ChatKeyReference(chatID: chatID, keyID: keyID)
+        return try materialRepository.load(for: reference)
+    }
+}
