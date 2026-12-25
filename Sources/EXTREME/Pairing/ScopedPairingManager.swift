@@ -8,6 +8,11 @@ struct ScopedPairingResult {
     let chat: TelegramChatIdentity
     let result: PairingResult
 
+    /// Shared conversation binding used by both participants in V2 message AAD.
+    var conversationID: UUID {
+        result.pairingID
+    }
+
     func makeRecord(keyID: String, status: PairingStatus = .paired) throws -> ScopedPairingRecord {
         try ScopedPairingRecord(
             pairingID: result.pairingID,
