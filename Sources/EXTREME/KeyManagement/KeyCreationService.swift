@@ -18,6 +18,10 @@ final class KeyCreationService {
         for chatID: Int64
     ) throws -> ManagedKey {
 
+        guard keyManager.hasPersistentMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+
         let keyID = KeyGenerator.generateKeyID()
 
         let reference = try ChatKeyReference(
