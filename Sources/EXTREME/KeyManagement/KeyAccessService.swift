@@ -43,7 +43,6 @@ final class KeyAccessService {
         let reference = try ChatKeyReference(chatID: chatID, keyID: keyID)
         return try materialRepository.load(for: reference)
     }
-}
 
     // MARK: - Composite-identity v2 access
 
