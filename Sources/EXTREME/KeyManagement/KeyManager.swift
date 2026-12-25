@@ -1,3 +1,4 @@
+
 import Foundation
 
 struct ManagedKey: Codable, Equatable {
@@ -125,7 +126,6 @@ final class KeyManager {
         guard var key = keys[reference],
               key.state.lifecycle == .active,
               key.state.trust == expected else {
-
             throw EXTREMEError.invalidConfiguration
         }
 
@@ -157,7 +157,6 @@ final class KeyManager {
 
         guard var key = keys[reference],
               key.state.lifecycle == .active else {
-
             throw EXTREMEError.invalidConfiguration
         }
 
