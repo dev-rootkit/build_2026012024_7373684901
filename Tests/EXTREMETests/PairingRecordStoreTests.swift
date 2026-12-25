@@ -158,7 +158,7 @@ final class PairingRecordStoreTests: XCTestCase {
             }
         }
 
-        XCTAssertTrue(errors.isEmpty, "Concurrent saves failed: \\(errors)")
+        XCTAssertTrue(errors.isEmpty, "Concurrent saves failed: \(errors)")
         XCTAssertEqual(try temporary.store.loadAll().count, 12)
     }
 
@@ -183,7 +183,7 @@ final class PairingRecordStoreTests: XCTestCase {
                 let record = try PairingRecord(
                     pairingID: pairingID,
                     chatID: Int64(index + 1),
-                    keyID: "separate-\\(index)",
+                    keyID: "separate-\(index)",
                     localPublicKey: localKey,
                     remotePublicKey: remoteKey,
                     fingerprint: PairingFingerprint.generate(
@@ -200,7 +200,7 @@ final class PairingRecordStoreTests: XCTestCase {
             }
         }
 
-        XCTAssertTrue(errors.isEmpty, "Concurrent saves failed: \\(errors)")
+        XCTAssertTrue(errors.isEmpty, "Concurrent saves failed: \(errors)")
         XCTAssertEqual(try first.loadAll().count, 12)
     }
 

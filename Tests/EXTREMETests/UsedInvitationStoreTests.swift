@@ -51,7 +51,7 @@ final class UsedInvitationStoreTests: XCTestCase {
         )
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let service = "com.extreme.tests.\\(UUID().uuidString)"
+        let service = "com.extreme.tests.\(UUID().uuidString)"
         let keyStore = PairingIntegrityKeyStore(service: service)
         _ = try keyStore.loadOrCreateKey()
         let url = directory.appendingPathComponent("used.json")
@@ -73,7 +73,7 @@ final class UsedInvitationStoreTests: XCTestCase {
                 alreadyUsed += 1
                 resultsLock.unlock()
             } catch {
-                XCTFail("Unexpected persistence error: \\(error)")
+                XCTFail("Unexpected persistence error: \(error)")
             }
         }
 
