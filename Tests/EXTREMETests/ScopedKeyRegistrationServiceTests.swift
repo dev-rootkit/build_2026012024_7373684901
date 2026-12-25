@@ -146,6 +146,16 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         ) { error in
             XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
         }
+        // A session opened before replacement must not keep authorizing access.
+        XCTAssertThrowsError(
+            try textService.protect(
+                originalText,
+                in: session,
+                mode: .encrypted
+            )
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
+        }
 
         let wrongChat = try TelegramChatIdentity(
             accountID: 999,
