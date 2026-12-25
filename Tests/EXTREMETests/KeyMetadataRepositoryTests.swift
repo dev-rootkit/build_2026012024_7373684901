@@ -55,7 +55,10 @@ final class KeyMetadataRepositoryTests: XCTestCase {
         let second = makeKey(chatID: 20)
         try repository.save(first)
         try repository.save(second)
-        XCTAssertEqual(Set(try repository.loadAll()), Set([first, second]))
+        let loaded = try repository.loadAll()
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertTrue(loaded.contains(first))
+        XCTAssertTrue(loaded.contains(second))
     }
 
     func testDeleteRemovesOnlyMatchingReference() throws {
