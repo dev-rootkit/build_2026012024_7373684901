@@ -12,7 +12,7 @@ struct ScopedManagedKey: Codable, Equatable {
         fingerprint: String
     ) throws {
         guard state.keyID == reference.keyID,
-              fingerprint.utf8.count == 16,
+              fingerprint.utf8.count == 64,
               fingerprint.unicodeScalars.allSatisfy({
                   (48...57).contains($0.value) ||
                   (65...70).contains($0.value) ||
