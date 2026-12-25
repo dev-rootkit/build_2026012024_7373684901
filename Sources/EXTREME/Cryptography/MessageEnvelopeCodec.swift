@@ -42,8 +42,11 @@ enum MessageEnvelopeCodec {
         let bytes = Array(data)
         var offset = 0
 
-        guard bytes.count >= magic.count + 1 + 1 + 2 + 1 + 12 + 4 + 16,
-              read(bytes, at: &offset, count: magic.count) == magic else {
+        guard bytes.count >= magic.count + 1 + 1 + 2 + 1 + 12 + 4 + 16 else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+        let magicBytes = try read(bytes, at: &offset, count: magic.count)
+        guard magicBytes == magic else {
             throw EXTREMEError.invalidMessageEnvelope
         }
 
