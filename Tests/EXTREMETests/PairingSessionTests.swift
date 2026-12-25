@@ -45,6 +45,50 @@ final class PairingSessionTests: XCTestCase {
         XCTAssertEqual(initiatorKey, responderKey)
     }
 
+    func testResponseWithFutureTimestampIsRejected() throws {
+        let now = Date()
+        let agreement = PairingKeyAgreement()
+        let invitation = try PairingInvitation(
+            pairingID: UUID(),
+            publicKey: agreement.publicKey,
+            salt: PairingKeyAgreement.generateSalt(),
+            createdAt: now
+        )
+        let response = try PairingResponse(
+            pairingID: invitation.pairingID,
+            invitationID: invitation.invitationID,
+            responderPublicKey: PairingKeyAgreement().publicKey,
+            createdAt: now.addingTimeInterval(30)
+        )
+
+        XCTAssertThrowsError(try response.validate(
+            for: invitation,
+            now: now
+        ))
+    }
+
+    func testResponseCreatedBeforeInvitationIsRejected() throws {
+        let invitationTime = Date()
+        let agreement = PairingKeyAgreement()
+        let invitation = try PairingInvitation(
+            pairingID: UUID(),
+            publicKey: agreement.publicKey,
+            salt: PairingKeyAgreement.generateSalt(),
+            createdAt: invitationTime
+        )
+        let response = try PairingResponse(
+            pairingID: invitation.pairingID,
+            invitationID: invitation.invitationID,
+            responderPublicKey: PairingKeyAgreement().publicKey,
+            createdAt: invitationTime.addingTimeInterval(-1)
+        )
+
+        XCTAssertThrowsError(try response.validate(
+            for: invitation,
+            now: invitationTime
+        ))
+    }
+
     func testResponderCannotCompleteTwice() throws {
         let agreement = PairingKeyAgreement()
 
