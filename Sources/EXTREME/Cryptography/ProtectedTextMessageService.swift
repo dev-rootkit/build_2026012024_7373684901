@@ -196,7 +196,7 @@ final class ProtectedTextMessageService {
             envelope,
             using: key,
             expectedKeyID: keyID,
-            context: Self.context(for: chat)
+            context: Self.context(for: conversationID)
         )
         guard let payload = String(data: plaintext, encoding: .utf8) else {
             throw EXTREMEError.decodingFailed
