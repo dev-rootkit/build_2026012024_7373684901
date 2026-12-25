@@ -34,17 +34,23 @@ final class ProtectedTextMessageService {
             throw EXTREMEError.invalidMessageEnvelope
         }
 
+        let modeMarker: String
         let content: String
         switch mode {
         case .encrypted:
+            modeMarker = "E"
             content = plaintext
         case .encryptedAndCustomEncoded:
+            modeMarker = "E+CE"
             content = try EncodingEngine.encode(plaintext)
         }
 
+        // The authenticated plaintext header lets the receiver determine
+        // the decoding mode without relying on its current composer setting.
+        let payload = Data("EXTREME-TEXT-V1\\n\\(modeMarker)\\n\\(content)".utf8)
         let key = try keyAccess.encryptionKey(for: chatID, keyID: keyID)
         let envelope = try EncryptionEngine.encrypt(
-            Data(content.utf8),
+            payload,
             using: key,
             algorithm: algorithm,
             keyID: keyID,
@@ -57,8 +63,7 @@ final class ProtectedTextMessageService {
     func unprotect(
         _ transportText: String,
         chatID: Int64,
-        keyID: String,
-        mode: Mode
+        keyID: String
     ) throws -> String {
         guard transportText.hasPrefix(Self.transportPrefix) else {
             throw EXTREMEError.invalidMessageEnvelope
@@ -83,15 +88,23 @@ final class ProtectedTextMessageService {
             expectedKeyID: keyID,
             context: Self.context(for: chatID)
         )
-        guard let text = String(data: plaintext, encoding: .utf8) else {
+        guard let payload = String(data: plaintext, encoding: .utf8) else {
             throw EXTREMEError.decodingFailed
         }
 
-        switch mode {
-        case .encrypted:
-            return text
-        case .encryptedAndCustomEncoded:
-            return try EncodingEngine.decode(text)
+        let components = payload.split(separator: "\\n", maxSplits: 2, omittingEmptySubsequences: false)
+        guard components.count == 3, components[0] == "EXTREME-TEXT-V1" else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+
+        let content = String(components[2])
+        switch components[1] {
+        case "E":
+            return content
+        case "E+CE":
+            return try EncodingEngine.decode(content)
+        default:
+            throw EXTREMEError.unsupportedProtocolVersion
         }
     }
 
