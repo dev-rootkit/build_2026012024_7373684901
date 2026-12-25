@@ -39,7 +39,11 @@ final class MessageEnvelopeCodecTests: XCTestCase {
     func testDecoderRejectsUnknownAlgorithm() throws {
         var encoded = [UInt8](try MessageEnvelopeCodec.encode(makeEnvelope()))
         encoded[8] = 0xff
-        XCTAssertThrowsError(try MessageEnvelopeCodec.decode(Data(encoded)))
+        XCTAssertThrowsError(
+            try MessageEnvelopeCodec.decode(Data(encoded))
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .unsupportedAlgorithm)
+        }
     }
 
     func testDecoderRejectsUnsupportedVersion() throws {
