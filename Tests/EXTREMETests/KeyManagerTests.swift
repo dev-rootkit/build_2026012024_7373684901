@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 @testable import EXTREME
 
 final class KeyManagerTests: XCTestCase {
@@ -186,4 +187,55 @@ final class KeyManagerTests: XCTestCase {
             try manager.markPaired(in: 100, keyID: "test-key")
         )
     }
+    func testManagerRestoresAndPersistsTrustState() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let metadataURL = directory.appendingPathComponent("metadata.json")
+        let integrityKey = SymmetricKey(data: Data(repeating: 0x6d, count: 32))
+        let repository = try KeyMetadataRepository(
+            fileURL: metadataURL,
+            integrityKey: integrityKey
+        )
+
+        let firstManager = KeyManager()
+        try firstManager.restore(from: repository)
+        try firstManager.addKey(makeKey())
+        try firstManager.markPaired(in: 100, keyID: "test-key")
+        try firstManager.markVerified(in: 100, keyID: "test-key")
+
+        let relaunchedManager = KeyManager()
+        try relaunchedManager.restore(from: repository)
+
+        XCTAssertTrue(relaunchedManager.canEncrypt(in: 100, using: "test-key"))
+        XCTAssertEqual(
+            try relaunchedManager.key(for: 100, keyID: "test-key").state.trust,
+            .verified
+        )
+    }
+
+    func testManagerDoesNotEnableEncryptionForUnverifiedRestoredKey() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let repository = try KeyMetadataRepository(
+            fileURL: directory.appendingPathComponent("metadata.json"),
+            integrityKey: SymmetricKey(data: Data(repeating: 0x4a, count: 32))
+        )
+
+        let original = KeyManager()
+        try original.restore(from: repository)
+        try original.addKey(makeKey(trust: .pending))
+
+        let restored = KeyManager()
+        try restored.restore(from: repository)
+        XCTAssertFalse(restored.canEncrypt(in: 100, using: "test-key"))
+    }
+
 }
