@@ -39,7 +39,7 @@ struct PairingInvitation: Codable, Equatable {
         now: Date = Date()
     ) throws {
 
-        guard version == EXTREMEConfiguration.Protocol.currentVersion,
+        guard version == EXTREMEConfiguration.ProtocolInfo.currentVersion,
               publicKey.count == 32,
               salt.count >= 16,
               salt.count <= 64 else {
