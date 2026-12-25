@@ -128,6 +128,25 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
             originalText
         )
 
+        // A replaced Keychain item with the right length must not open a session.
+        try materialRepository.save(
+            ScopedKeyMaterial(
+                reference: managed.reference,
+                secret: Data(repeating: 0x7b, count: 32)
+            )
+        )
+        XCTAssertThrowsError(
+            try ScopedConversationSession.open(
+                pairingID: pairing.conversationID,
+                in: chat,
+                pairingRecordStore: pairingStore,
+                keyManager: manager,
+                materialRepository: materialRepository
+            )
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
+        }
+
         let wrongChat = try TelegramChatIdentity(
             accountID: 999,
             peerNamespace: .user,
