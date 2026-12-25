@@ -62,7 +62,7 @@ enum MessageEnvelopeCodec {
         case 2:
             algorithm = .aes256GCM
         default:
-            throw EXTREMEError.invalidMessageEnvelope
+            throw EXTREMEError.unsupportedAlgorithm
         }
 
         let keyLength = Int(try readUInt16(bytes, at: &offset))
