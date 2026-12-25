@@ -27,6 +27,12 @@ final class PairingInvitationManager {
         )
     }
 
+    func ensureNotUsed(_ invitationID: UUID) throws {
+        guard try !store.contains(invitationID) else {
+            throw EXTREMEError.pairingAlreadyUsed
+        }
+    }
+
     func hasBeenUsed(
         _ invitationID: UUID
     ) -> Bool {

@@ -21,9 +21,7 @@ final class PairingResponderSession {
 
         // Fail closed before exposing a response for an invitation already consumed.
         // Completion still performs an atomic mark-used operation to close races.
-        guard !invitationManager.hasBeenUsed(invitation.invitationID) else {
-            throw EXTREMEError.pairingAlreadyUsed
-        }
+        try invitationManager.ensureNotUsed(invitation.invitationID)
 
         let agreement = PairingKeyAgreement()
 
