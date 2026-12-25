@@ -20,6 +20,7 @@ enum EXTREMEError: Error, Equatable {
     case backupIntegrityFailure
     case backupDecryptionFailure
 
+    case persistenceUnavailable
     case operationUnavailable
 
     case encodingFailed
