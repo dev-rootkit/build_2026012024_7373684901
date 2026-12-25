@@ -18,6 +18,9 @@ final class KeyAccessService {
         for chatID: Int64,
         keyID: String
     ) throws -> SymmetricKey {
+        guard keyManager.hasPersistentMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
         guard keyManager.canEncrypt(in: chatID, using: keyID) else {
             throw EXTREMEError.keyNotVerified
         }
@@ -30,6 +33,9 @@ final class KeyAccessService {
         for chatID: Int64,
         keyID: String
     ) throws -> SymmetricKey {
+        guard keyManager.hasPersistentMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
         guard keyManager.canDecrypt(in: chatID, using: keyID) else {
             throw EXTREMEError.keyRevoked
         }
