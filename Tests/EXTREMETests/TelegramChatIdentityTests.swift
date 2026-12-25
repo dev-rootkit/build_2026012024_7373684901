@@ -50,6 +50,22 @@ final class TelegramChatIdentityTests: XCTestCase {
         )
     }
 
+    func testDecodingRejectsInvalidIdentityValues() {
+        let invalidIdentity = Data(
+            #"{"accountID":0,"peerNamespace":"user","peerID":42}"#.utf8
+        )
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(TelegramChatIdentity.self, from: invalidIdentity)
+        )
+
+        let invalidKeyReference = Data(
+            #"{"chat":{"accountID":1001,"peerNamespace":"user","peerID":42},"keyID":""}"#.utf8
+        )
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(ScopedChatKeyReference.self, from: invalidKeyReference)
+        )
+    }
+
     func testScopedKeyReferenceSeparatesChatAndKey() throws {
         let chat = try TelegramChatIdentity(
             accountID: 1001, peerNamespace: .user, peerID: 42
