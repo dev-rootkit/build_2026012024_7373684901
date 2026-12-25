@@ -11,6 +11,7 @@ final class PairingRecordStore {
     private let fileURL: URL
     private let fileManager: FileManager
     private let integrityKey: SymmetricKey
+    private let lock = NSLock()
 
     init(
         fileURL: URL? = nil,
@@ -51,14 +52,18 @@ final class PairingRecordStore {
     // MARK: - Load
 
     func loadAll() throws -> [PairingRecord] {
+        lock.lock()
+        defer { lock.unlock() }
+        return try loadAllUnlocked()
+    }
 
+    private func loadAllUnlocked() throws -> [PairingRecord] {
         guard fileManager.fileExists(atPath: fileURL.path) else {
             return []
         }
 
-        let fileData = try Data(contentsOf: fileURL)
-
         do {
+            let fileData = try Data(contentsOf: fileURL)
             let authenticatedFile = try JSONDecoder().decode(
                 AuthenticatedFile.self,
                 from: fileData
@@ -72,11 +77,12 @@ final class PairingRecordStore {
                 throw EXTREMEError.backupIntegrityFailure
             }
 
-            return try JSONDecoder().decode(
+            let records = try JSONDecoder().decode(
                 [PairingRecord].self,
                 from: authenticatedFile.payload
             )
-
+            try validateUniquePairingIDs(records)
+            return records
         } catch let error as EXTREMEError {
             throw error
         } catch {
@@ -87,8 +93,10 @@ final class PairingRecordStore {
     // MARK: - Save
 
     func save(_ record: PairingRecord) throws {
+        lock.lock()
+        defer { lock.unlock() }
 
-        var records = try loadAll()
+        var records = try loadAllUnlocked()
 
         if let index = records.firstIndex(
             where: { $0.pairingID == record.pairingID }
@@ -98,57 +106,53 @@ final class PairingRecordStore {
             records.append(record)
         }
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-
-        let payload = try encoder.encode(records)
-
-        let authenticationCode = HMAC<SHA256>.authenticationCode(
-            for: payload,
-            using: integrityKey
-        )
-
-        let authenticatedFile = AuthenticatedFile(
-            payload: payload,
-            authenticationCode: Data(authenticationCode)
-        )
-
-        let fileData = try encoder.encode(authenticatedFile)
-
-        try fileData.write(
-            to: fileURL,
-            options: .atomic
-        )
+        try write(records)
     }
 
     // MARK: - Delete
 
     func delete(pairingID: UUID) throws {
+        lock.lock()
+        defer { lock.unlock() }
 
-        var records = try loadAll()
+        var records = try loadAllUnlocked()
+        records.removeAll { $0.pairingID == pairingID }
+        try write(records)
+    }
 
-        records.removeAll {
-            $0.pairingID == pairingID
+    // MARK: - Private
+
+    private func validateUniquePairingIDs(
+        _ records: [PairingRecord]
+    ) throws {
+        var seen = Set<UUID>()
+        for record in records {
+            guard seen.insert(record.pairingID).inserted else {
+                throw EXTREMEError.invalidConfiguration
+            }
         }
+    }
+
+    private func write(_ records: [PairingRecord]) throws {
+        try validateUniquePairingIDs(records)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-
         let payload = try encoder.encode(records)
-
         let authenticationCode = HMAC<SHA256>.authenticationCode(
             for: payload,
             using: integrityKey
         )
-
         let authenticatedFile = AuthenticatedFile(
             payload: payload,
             authenticationCode: Data(authenticationCode)
         )
 
-        try encoder.encode(authenticatedFile).write(
-            to: fileURL,
-            options: .atomic
-        )
+        do {
+            let fileData = try encoder.encode(authenticatedFile)
+            try fileData.write(to: fileURL, options: .atomic)
+        } catch {
+            throw EXTREMEError.operationUnavailable
+        }
     }
 }
