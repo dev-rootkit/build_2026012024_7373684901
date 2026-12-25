@@ -79,8 +79,26 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         let expectedSecret = pairing.result.sharedKey.withUnsafeBytes { Data($0) }
         XCTAssertEqual(loadedSecret.withUnsafeBytes { Data($0) }, expectedSecret)
 
-        try manager.markScopedVerified(in: chat, keyID: "registered-key")
+        let verification = ScopedPairingVerificationService(
+            keyManager: manager,
+            pairingRecordStore: pairingStore
+        )
+        XCTAssertThrowsError(
+            try verification.verify(
+                pairingID: pairing.conversationID,
+                in: chat,
+                enteredFingerprint: String(repeating: "0", count: 32)
+            )
+        )
+        XCTAssertFalse(manager.canEncrypt(in: chat, using: "registered-key"))
+
+        try verification.verify(
+            pairingID: pairing.conversationID,
+            in: chat,
+            enteredFingerprint: storedPairings[0].fingerprint
+        )
         XCTAssertTrue(manager.canEncrypt(in: chat, using: "registered-key"))
+        XCTAssertEqual(try pairingStore.loadAll().first?.status, .verified)
         try materialRepository.delete(for: managed.reference)
     }
 
