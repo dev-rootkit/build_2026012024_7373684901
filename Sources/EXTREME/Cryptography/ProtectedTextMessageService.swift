@@ -11,6 +11,9 @@ final class ProtectedTextMessageService {
     }
 
     private static let transportPrefix = "EXTREME1:"
+    // Reject oversized source text before encoding/encryption. The final wire-size
+    // check remains authoritative because Base64 and CE can expand the payload.
+    private static let maximumPlaintextUTF8Length = 3072
     private static let maximumTransportUTF8Length = 4096
     private static let contextDomain = Data("EXTREME-CHAT-TEXT-V1".utf8)
 
@@ -31,7 +34,8 @@ final class ProtectedTextMessageService {
         keyID: String,
         mode: Mode
     ) throws -> String {
-        guard !plaintext.isEmpty else {
+        guard !plaintext.isEmpty,
+              plaintext.utf8.count <= Self.maximumPlaintextUTF8Length else {
             throw EXTREMEError.invalidMessageEnvelope
         }
 
