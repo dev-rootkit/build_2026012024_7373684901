@@ -50,7 +50,12 @@ final class KeyCreationService {
         )
 
         try repository.save(material)
-        try keyManager.addKey(managedKey)
+        do {
+            try keyManager.addKey(managedKey)
+        } catch {
+            try? repository.delete(for: reference)
+            throw error
+        }
 
         return managedKey
     }
@@ -62,7 +67,6 @@ final class KeyCreationService {
         let digest = SHA256.hash(data: secret)
 
         return digest
-            .prefix(8)
             .map { String(format: "%02X", $0) }
             .joined()
     }
