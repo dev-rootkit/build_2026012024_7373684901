@@ -67,3 +67,9 @@ This is groundwork only: existing `ChatKeyReference`, metadata records, key-acce
 ## Identity and protocol-context requirement
 
 The current module key reference and AEAD context use only a numeric chat identifier. This is not sufficient as a production identity boundary across multiple Telegram accounts or peer-ID namespaces. Before connecting the module to Telegram, key references and authenticated context must be migrated to a canonical composite identity containing the local account identity and the fully namespaced Telegram peer identity. The migration must be versioned and fail closed if an old record cannot be mapped unambiguously. Do not reuse the current chat-ID-only context as a production protocol contract.
+
+### Composite identity Keychain groundwork
+
+`KeychainKeyStore` now has a distinct scoped-v2 namespace keyed by the canonical `TelegramChatIdentity` bytes plus key ID. The legacy numeric-chat account naming remains unchanged so existing Keychain entries are not orphaned by this groundwork. `ScopedKeyMaterial` and `KeyMaterialRepository` expose save/load/delete operations for scoped references, with tests for isolation across accounts and peer namespaces and for separation from legacy entries.
+
+This does not yet migrate authenticated metadata, `KeyManager`, pairing records, or protected-message AAD. The scoped Keychain API must not be used for production sends until those layers are migrated together and tested.
