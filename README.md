@@ -58,6 +58,12 @@ The receive-side audit in the fork confirms that protected text cannot safely be
 
 Therefore, receive integration must introduce a single, account-scoped decoded-message representation before display-item construction, and all text consumers must use that representation consistently. The integration must also cover chat-list previews, reply snippets, search indexing/results, notification content, translation, and accessibility. Unknown or unauthenticated EXTREME payloads must remain visibly marked as protected/unreadable; they must never be treated as ordinary plaintext or partially decoded. These paths have not yet been integrated or tested.
 
+## Composite Telegram chat identity groundwork
+
+The module now defines `TelegramChatIdentity` as the tuple of local account ID, peer namespace (`user`, `legacyGroup`, or `channel`), and peer ID. It also exposes a deterministic, versioned big-endian context representation and `ScopedChatKeyReference`. Unit tests assert that identical numeric peer IDs in different accounts or namespaces remain distinct.
+
+This is groundwork only: existing `ChatKeyReference`, metadata records, key-access APIs, pairing records, and the protected-text service still use the legacy numeric chat ID. Do not mix the new and legacy identity formats or enable protected sending until a coordinated, versioned migration updates all of those stores and protocol contexts. Legacy records must not be auto-mapped unless the owning Telegram account and peer namespace can be proven unambiguously.
+
 ## Identity and protocol-context requirement
 
 The current module key reference and AEAD context use only a numeric chat identifier. This is not sufficient as a production identity boundary across multiple Telegram accounts or peer-ID namespaces. Before connecting the module to Telegram, key references and authenticated context must be migrated to a canonical composite identity containing the local account identity and the fully namespaced Telegram peer identity. The migration must be versioned and fail closed if an old record cannot be mapped unambiguously. Do not reuse the current chat-ID-only context as a production protocol contract.
