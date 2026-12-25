@@ -11,6 +11,7 @@ final class ProtectedTextMessageService {
     }
 
     private static let transportPrefix = "EXTREME1:"
+    private static let maximumTransportUTF8Length = 4096
     private static let contextDomain = Data("EXTREME-CHAT-TEXT-V1".utf8)
 
     private let keyAccess: KeyAccessService
@@ -57,7 +58,11 @@ final class ProtectedTextMessageService {
             context: Self.context(for: chatID)
         )
         let binary = try MessageEnvelopeCodec.encode(envelope)
-        return Self.transportPrefix + binary.base64EncodedString()
+        let transportText = Self.transportPrefix + binary.base64EncodedString()
+        guard transportText.utf8.count <= Self.maximumTransportUTF8Length else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+        return transportText
     }
 
     func unprotect(
@@ -65,7 +70,8 @@ final class ProtectedTextMessageService {
         chatID: Int64,
         keyID: String
     ) throws -> String {
-        guard transportText.hasPrefix(Self.transportPrefix) else {
+        guard transportText.utf8.count <= Self.maximumTransportUTF8Length,
+              transportText.hasPrefix(Self.transportPrefix) else {
             throw EXTREMEError.invalidMessageEnvelope
         }
 
