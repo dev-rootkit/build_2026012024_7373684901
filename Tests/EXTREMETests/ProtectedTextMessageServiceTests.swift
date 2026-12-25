@@ -380,6 +380,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
             try service.protect(
                 "not-yet-verified",
                 chat: chat,
+                conversationID: UUID(),
                 keyID: "pending-key",
                 mode: .encrypted
             )
