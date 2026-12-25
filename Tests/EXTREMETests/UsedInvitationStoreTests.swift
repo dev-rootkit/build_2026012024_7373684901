@@ -11,7 +11,7 @@ final class UsedInvitationStoreTests: XCTestCase {
             withIntermediateDirectories: true
         )
         let keyStore = PairingIntegrityKeyStore(
-            service: "com.extreme.tests.\\(UUID().uuidString)"
+            service: "com.extreme.tests.\(UUID().uuidString)"
         )
         let store = try UsedInvitationStore(
             fileURL: directory.appendingPathComponent("used.json"),
