@@ -236,11 +236,12 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
             peerNamespace: .channel,
             peerID: 77
         )
+        let conversationID = UUID()
         let keyID = "composite-roundtrip"
         let secret = Data(repeating: 0x5c, count: 32)
         let now = Date()
 
-        for chat in [chatA, chatB, channel] {
+        for chat in [chatA, chatB] {
             let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
             try manager.addScopedKey(
                 ScopedManagedKey(
@@ -260,7 +261,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let materials = KeyMaterialRepository(
             store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
         )
-        for chat in [chatA, chatB, channel] {
+        for chat in [chatA, chatB] {
             let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
             try materials.save(ScopedKeyMaterial(reference: reference, secret: secret))
         }
@@ -282,19 +283,46 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let protected = try service.protect(
             original,
             chat: chatA,
+            conversationID: conversationID,
             keyID: keyID,
             mode: .encryptedAndCustomEncoded
         )
 
         XCTAssertEqual(
-            try service.unprotect(protected, chat: chatA, keyID: keyID),
+            try service.unprotect(
+                protected,
+                chat: chatA,
+                conversationID: conversationID,
+                keyID: keyID
+            ),
+            original
+        )
+        // The recipient has a different local Telegram account/peer identity,
+        // but the shared pairing UUID binds both ends to the same conversation.
+        XCTAssertEqual(
+            try service.unprotect(
+                protected,
+                chat: chatB,
+                conversationID: conversationID,
+                keyID: keyID
+            ),
             original
         )
         XCTAssertThrowsError(
-            try service.unprotect(protected, chat: chatB, keyID: keyID)
+            try service.unprotect(
+                protected,
+                chat: chatA,
+                conversationID: UUID(),
+                keyID: keyID
+            )
         )
         XCTAssertThrowsError(
-            try service.unprotect(protected, chat: channel, keyID: keyID)
+            try service.unprotect(
+                protected,
+                chat: channel,
+                conversationID: conversationID,
+                keyID: keyID
+            )
         )
     }
 
