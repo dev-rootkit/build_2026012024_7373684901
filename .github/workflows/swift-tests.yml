@@ -23,5 +23,8 @@ jobs:
       - name: Build EXTREME
         run: swift build
 
+      - name: Compile for iOS Simulator
+        run: xcodebuild -scheme EXTREME -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/EXTREME-iOS-DerivedData" CODE_SIGNING_ALLOWED=NO build
+
       - name: Run tests
         run: swift test
