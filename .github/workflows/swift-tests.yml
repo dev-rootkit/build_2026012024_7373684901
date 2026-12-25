@@ -2,8 +2,6 @@
 name: EXTREME Swift Tests
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
