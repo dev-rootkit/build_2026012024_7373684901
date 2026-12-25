@@ -8,7 +8,7 @@ struct ScopedPairingResult {
     let chat: TelegramChatIdentity
     let result: PairingResult
 
-    func makeRecord(keyID: String, status: PairingStatus = .pending) throws -> ScopedPairingRecord {
+    func makeRecord(keyID: String, status: PairingStatus = .paired) throws -> ScopedPairingRecord {
         try ScopedPairingRecord(
             pairingID: result.pairingID,
             chat: chat,
@@ -21,6 +21,33 @@ struct ScopedPairingResult {
                 publicKeyB: result.remotePublicKey
             ),
             status: status
+        )
+    }
+
+    /// Converts the negotiated secret into device-local Keychain material.
+    func makeKeyMaterial(keyID: String) throws -> ScopedKeyMaterial {
+        let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+        let secret = result.sharedKey.withUnsafeBytes { Data($0) }
+        return try ScopedKeyMaterial(reference: reference, secret: secret)
+    }
+
+    /// A completed pairing is paired, not verified. Encryption remains disabled
+    /// until users compare the full fingerprint out of band.
+    func makeManagedKey(keyID: String, now: Date = Date()) throws -> ScopedManagedKey {
+        let material = try makeKeyMaterial(keyID: keyID)
+        let digest = SHA256.hash(data: material.secret)
+        let fingerprint = digest.map { String(format: "%02X", $0) }.joined()
+        let state = KeyState(
+            keyID: keyID,
+            lifecycle: .active,
+            trust: .paired,
+            createdAt: now,
+            updatedAt: now
+        )
+        return try ScopedManagedKey(
+            reference: material.reference,
+            state: state,
+            fingerprint: fingerprint
         )
     }
 }
