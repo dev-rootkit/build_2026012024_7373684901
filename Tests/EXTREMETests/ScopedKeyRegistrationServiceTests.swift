@@ -156,6 +156,11 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         ) { error in
             XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
         }
+        XCTAssertThrowsError(
+            try textService.unprotect(protectedText, in: session)
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .keyNotVerified)
+        }
 
         let wrongChat = try TelegramChatIdentity(
             accountID: 999,
