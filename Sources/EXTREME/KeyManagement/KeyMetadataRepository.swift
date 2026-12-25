@@ -73,8 +73,8 @@ final class KeyMetadataRepository {
     }
 
     func save(_ key: ManagedKey) throws {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         var keys = try loadAllUnlocked()
         if let index = keys.firstIndex(where: {
@@ -88,8 +88,8 @@ final class KeyMetadataRepository {
     }
 
     func delete(reference: ChatKeyReference) throws {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         var keys = try loadAllUnlocked()
         keys.removeAll {

@@ -52,8 +52,8 @@ final class UsedInvitationStore {
     }
 
     func markUsed(_ id: UUID) throws {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         var identifiers = try loadUnlocked()
         guard !identifiers.contains(id) else {

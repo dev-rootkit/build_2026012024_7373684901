@@ -94,8 +94,8 @@ final class PairingRecordStore {
     // MARK: - Save
 
     func save(_ record: PairingRecord) throws {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         var records = try loadAllUnlocked()
 
@@ -113,8 +113,8 @@ final class PairingRecordStore {
     // MARK: - Delete
 
     func delete(pairingID: UUID) throws {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
 
         var records = try loadAllUnlocked()
         records.removeAll { $0.pairingID == pairingID }
