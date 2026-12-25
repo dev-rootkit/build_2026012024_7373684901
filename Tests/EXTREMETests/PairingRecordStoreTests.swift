@@ -117,6 +117,43 @@ final class PairingRecordStoreTests: XCTestCase {
         XCTAssertEqual(loaded.first?.status, .verified)
     }
 
+
+    func testConcurrentSavesDoNotLosePairingRecords() throws {
+        let temporary = try makeTemporaryStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: temporary.directory
+            )
+        }
+
+        let errorsLock = NSLock()
+        var errors: [Error] = []
+
+        DispatchQueue.concurrentPerform(iterations: 12) { index in
+            do {
+                let record = try PairingRecord(
+                    pairingID: UUID(),
+                    chatID: Int64(index + 1),
+                    keyID: "key-\\(index)",
+                    localPublicKey: Data(repeating: 1, count: 32),
+                    remotePublicKey: Data(repeating: 2, count: 32),
+                    fingerprint: String(
+                        repeating: "A",
+                        count: 32
+                    )
+                )
+                try temporary.store.save(record)
+            } catch {
+                errorsLock.lock()
+                errors.append(error)
+                errorsLock.unlock()
+            }
+        }
+
+        XCTAssertTrue(errors.isEmpty, "Concurrent saves failed: \\(errors)")
+        XCTAssertEqual(try temporary.store.loadAll().count, 12)
+    }
+
     func testRecordCanBeDeleted() throws {
         let temporary = try makeTemporaryStore()
         defer {
