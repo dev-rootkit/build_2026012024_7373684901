@@ -31,8 +31,13 @@ struct PairingRecord: Codable, Equatable {
               keyID.utf8.count <= 256,
               localPublicKey.count == 32,
               remotePublicKey.count == 32,
-              fingerprint.count == 32,
-              fingerprint.allSatisfy(\.isHexDigit) else {
+              chatID != 0,
+              fingerprint.utf8.count == 32,
+              fingerprint.unicodeScalars.allSatisfy({
+                  (48...57).contains($0.value) ||
+                  (65...70).contains($0.value) ||
+                  (97...102).contains($0.value)
+              }) else {
             throw EXTREMEError.invalidConfiguration
         }
 
@@ -45,6 +50,33 @@ struct PairingRecord: Codable, Equatable {
         self.status = status
         self.createdAt = createdAt
         self.updatedAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pairingID
+        case chatID
+        case keyID
+        case localPublicKey
+        case remotePublicKey
+        case fingerprint
+        case status
+        case createdAt
+        case updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            pairingID: container.decode(UUID.self, forKey: .pairingID),
+            chatID: container.decode(Int64.self, forKey: .chatID),
+            keyID: container.decode(String.self, forKey: .keyID),
+            localPublicKey: container.decode(Data.self, forKey: .localPublicKey),
+            remotePublicKey: container.decode(Data.self, forKey: .remotePublicKey),
+            fingerprint: container.decode(String.self, forKey: .fingerprint),
+            status: container.decode(PairingStatus.self, forKey: .status),
+            createdAt: container.decode(Date.self, forKey: .createdAt)
+        )
+        self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
     }
 }
 
