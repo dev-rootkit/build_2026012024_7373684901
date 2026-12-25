@@ -47,3 +47,17 @@ A full Telegram iOS build requires Apple's toolchain on macOS. Swift Package CI 
 - A Telegram invitation alone does not authenticate a peer against a man-in-the-middle attack; compare the complete fingerprint through an independent channel.
 - Loss of local key material without a valid backup can make old messages unreadable.
 - Protocol context currently uses the chat's numeric identifier; production integration must use a canonical account/peer identity and document migration/versioning.
+
+## Telegram receive-side integration contract
+
+The receive-side audit in the fork confirms that protected text cannot safely be decoded only inside the visible bubble node:
+
+- `submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift` reads `item.message.text` for the displayed text, quote matching, emoji handling, and selection/quote actions.
+- `submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift` builds VoiceOver labels, captions, and link accessibility data directly from `message.text`.
+- `submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift` carries the underlying message into the display item; changing only a bubble's local text would leave other consumers with ciphertext.
+
+Therefore, receive integration must introduce a single, account-scoped decoded-message representation before display-item construction, and all text consumers must use that representation consistently. The integration must also cover chat-list previews, reply snippets, search indexing/results, notification content, translation, and accessibility. Unknown or unauthenticated EXTREME payloads must remain visibly marked as protected/unreadable; they must never be treated as ordinary plaintext or partially decoded. These paths have not yet been integrated or tested.
+
+## Identity and protocol-context requirement
+
+The current module key reference and AEAD context use only a numeric chat identifier. This is not sufficient as a production identity boundary across multiple Telegram accounts or peer-ID namespaces. Before connecting the module to Telegram, key references and authenticated context must be migrated to a canonical composite identity containing the local account identity and the fully namespaced Telegram peer identity. The migration must be versioned and fail closed if an old record cannot be mapped unambiguously. Do not reuse the current chat-ID-only context as a production protocol contract.
