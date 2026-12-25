@@ -24,7 +24,7 @@ The binary envelope contains:
 - ciphertext length and ciphertext;
 - 128-bit authentication tag.
 
-The encrypted payload carries an authenticated mode marker (`E` or `E+CE`). The associated data binds the envelope to the protocol domain and chat identifier. The service rejects source plaintext above 3072 UTF-8 bytes before encryption and caps the final transport string at 4096 UTF-8 bytes. The final cap is authoritative because Base64 and CE can expand content; these are EXTREME transport bounds, not a guarantee of Telegram API acceptance or a mapping to Telegram's text-length rules.
+The encrypted payload carries an authenticated mode marker (`E` or `E+CE`). The legacy V1 associated data binds the envelope to the protocol domain and numeric chat identifier. The service rejects source plaintext above 3072 UTF-8 bytes before encryption and caps the final transport string at 4096 UTF-8 bytes. The final cap is authoritative because Base64 and CE can expand content; these are EXTREME transport bounds, not a guarantee of Telegram API acceptance or a mapping to Telegram's text-length rules.
 
 ## Key handling
 
@@ -62,17 +62,17 @@ Therefore, receive integration must introduce a single, account-scoped decoded-m
 
 The module now defines `TelegramChatIdentity` as the tuple of local account ID, peer namespace (`user`, `legacyGroup`, or `channel`), and peer ID. It also exposes a deterministic, versioned big-endian context representation and `ScopedChatKeyReference`. Unit tests assert that identical numeric peer IDs in different accounts or namespaces remain distinct.
 
-This is groundwork only: existing `ChatKeyReference`, metadata records, key-access APIs, pairing records, and the protected-text service still use the legacy numeric chat ID. Do not mix the new and legacy identity formats or enable protected sending until a coordinated, versioned migration updates all of those stores and protocol contexts. Legacy records must not be auto-mapped unless the owning Telegram account and peer namespace can be proven unambiguously.
+This remains a parallel, versioned storage/API path rather than an automatic migration. Legacy `ChatKeyReference` and V1 message APIs still use numeric chat IDs; scoped-v2 key metadata, Keychain material, pairing records, key access, and V2 message transport now use composite local identity for key lookup. Do not mix legacy and scoped records or enable protected sending until Telegram integration uses the scoped APIs end to end. Legacy records must not be auto-mapped unless the owning Telegram account and peer namespace can be proven unambiguously.
 
 ## Identity and protocol-context requirement
 
-The current module key reference and AEAD context use only a numeric chat identifier. This is not sufficient as a production identity boundary across multiple Telegram accounts or peer-ID namespaces. Before connecting the module to Telegram, key references and authenticated context must be migrated to a canonical composite identity containing the local account identity and the fully namespaced Telegram peer identity. The migration must be versioned and fail closed if an old record cannot be mapped unambiguously. Do not reuse the current chat-ID-only context as a production protocol contract.
+The legacy V1 key reference and AEAD context use only a numeric chat identifier and are not sufficient as a production identity boundary across multiple Telegram accounts or peer-ID namespaces. The scoped V2 key lookup uses a canonical composite local identity, while the V2 AEAD context uses the shared pairing UUID so both participants can authenticate the same conversation despite having different local Telegram account and peer IDs. The migration remains versioned and fails closed when an old record cannot be mapped unambiguously. Do not reuse the legacy V1 context as a production protocol contract.
 
 ### Composite identity Keychain groundwork
 
 `KeychainKeyStore` now has a distinct scoped-v2 namespace keyed by the canonical `TelegramChatIdentity` bytes plus key ID. The legacy numeric-chat account naming remains unchanged so existing Keychain entries are not orphaned by this groundwork. `ScopedKeyMaterial` and `KeyMaterialRepository` expose save/load/delete operations for scoped references, with tests for isolation across accounts and peer namespaces and for separation from legacy entries.
 
-This does not yet migrate authenticated metadata, `KeyManager`, pairing records, or protected-message AAD. The scoped Keychain API must not be used for production sends until those layers are migrated together and tested.
+Scoped authenticated metadata, `KeyManager` APIs, pairing records, and V2 protected-message AAD now have parallel schema-v2 implementations. They are not yet integrated into TelegramUI and must be tested together before production sending.
 
 ### Versioned scoped key metadata (schema v2)
 
