@@ -83,7 +83,7 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         let fixture = try makeFixture()
         defer { try? fixture.materials.delete(for: fixture.reference) }
 
-        let original = "Текст на русском — café"
+        let original = "Текст на русском — привет"
         let protected = try fixture.service.protect(
             original,
             chatID: 501,
