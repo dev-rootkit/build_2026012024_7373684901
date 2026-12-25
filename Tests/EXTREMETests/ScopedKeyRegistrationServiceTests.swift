@@ -50,10 +50,11 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         let materialRepository = KeyMaterialRepository(
             store: KeychainKeyStore(service: serviceName)
         )
+        let pairingStore = try makePairingStore(at: directory)
         let service = ScopedKeyRegistrationService(
             keyManager: manager,
             materialRepository: materialRepository,
-            pairingRecordStore: try makePairingStore(at: directory)
+            pairingRecordStore: pairingStore
         )
         let chat = try TelegramChatIdentity(
             accountID: 100,
@@ -68,7 +69,7 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "registered-key"))
         XCTAssertTrue(manager.canDecrypt(in: chat, using: "registered-key"))
 
-        let storedPairings = try makePairingStore(at: directory).loadAll()
+        let storedPairings = try pairingStore.loadAll()
         XCTAssertEqual(storedPairings.count, 1)
         XCTAssertEqual(storedPairings[0].pairingID, pairing.conversationID)
         XCTAssertEqual(storedPairings[0].chat, chat)
