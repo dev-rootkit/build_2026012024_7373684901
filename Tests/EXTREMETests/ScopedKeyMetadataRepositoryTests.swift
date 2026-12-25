@@ -42,7 +42,7 @@ final class ScopedKeyMetadataRepositoryTests: XCTestCase {
         return try ScopedManagedKey(
             reference: reference,
             state: state,
-            fingerprint: "0123456789abcdef"
+            fingerprint: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         )
     }
 
