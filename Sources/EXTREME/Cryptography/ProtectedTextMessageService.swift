@@ -132,6 +132,7 @@ final class ProtectedTextMessageService {
     func protect(
         _ plaintext: String,
         chat: TelegramChatIdentity,
+        conversationID: UUID,
         keyID: String,
         mode: Mode
     ) throws -> String {
@@ -158,7 +159,7 @@ final class ProtectedTextMessageService {
             using: key,
             algorithm: algorithm,
             keyID: keyID,
-            context: Self.context(for: chat)
+            context: Self.context(for: conversationID)
         )
         let binary = try MessageEnvelopeCodec.encode(envelope)
         let transportText = Self.transportPrefix + binary.base64EncodedString()
@@ -171,6 +172,7 @@ final class ProtectedTextMessageService {
     func unprotect(
         _ transportText: String,
         chat: TelegramChatIdentity,
+        conversationID: UUID,
         keyID: String
     ) throws -> String {
         guard transportText.utf8.count <= Self.maximumTransportUTF8Length,
@@ -220,14 +222,18 @@ final class ProtectedTextMessageService {
         }
     }
 
-    private static func context(for chat: TelegramChatIdentity) -> Data {
-        var context = Data("EXTREME-CHAT-TEXT-V2".utf8)
-        let identity = chat.authenticatedContext
-        var length = UInt32(identity.count).bigEndian
+    /// Uses the shared pairing UUID, never a device-local Telegram account/peer ID.
+    /// Both participants have different local chat identities but the same pairing ID.
+    private static func context(for conversationID: UUID) -> Data {
+        var context = Data("EXTREME-SHARED-CONVERSATION-V2".utf8)
+        var length = UInt16(16).bigEndian
         withUnsafeBytes(of: &length) {
             context.append(contentsOf: $0)
         }
-        context.append(identity)
+        var identifier = conversationID.uuid
+        withUnsafeBytes(of: &identifier) {
+            context.append(contentsOf: $0)
+        }
         return context
     }
 
