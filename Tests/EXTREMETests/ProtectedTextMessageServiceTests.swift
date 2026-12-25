@@ -116,6 +116,21 @@ final class ProtectedTextMessageServiceTests: XCTestCase {
         )
     }
 
+
+    func testProtectedTransportEnforcesTelegramTextLimit() throws {
+        let fixture = try makeFixture()
+        defer { try? fixture.materials.delete(for: fixture.reference) }
+
+        XCTAssertThrowsError(
+            try fixture.service.protect(
+                String(repeating: "A", count: 5000),
+                chatID: 501,
+                keyID: "roundtrip-key",
+                mode: .encrypted
+            )
+        )
+    }
+
     func testTransportRejectsNonCanonicalBase64() throws {
         let fixture = try makeFixture()
         defer { try? fixture.materials.delete(for: fixture.reference) }
