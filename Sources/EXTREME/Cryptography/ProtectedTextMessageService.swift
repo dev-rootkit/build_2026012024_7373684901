@@ -126,4 +126,109 @@ final class ProtectedTextMessageService {
         }
         return context
     }
+
+    // MARK: - Composite-identity v2 transport
+
+    func protect(
+        _ plaintext: String,
+        chat: TelegramChatIdentity,
+        keyID: String,
+        mode: Mode
+    ) throws -> String {
+        guard !plaintext.isEmpty,
+              plaintext.utf8.count <= Self.maximumPlaintextUTF8Length else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+
+        let modeMarker: String
+        let content: String
+        switch mode {
+        case .encrypted:
+            modeMarker = "E"
+            content = plaintext
+        case .encryptedAndCustomEncoded:
+            modeMarker = "E+CE"
+            content = try EncodingEngine.encode(plaintext)
+        }
+
+        let payload = Data("EXTREME-TEXT-V2\n\(modeMarker)\n\(content)".utf8)
+        let key = try keyAccess.encryptionKey(for: chat, keyID: keyID)
+        let envelope = try EncryptionEngine.encrypt(
+            payload,
+            using: key,
+            algorithm: algorithm,
+            keyID: keyID,
+            context: Self.context(for: chat)
+        )
+        let binary = try MessageEnvelopeCodec.encode(envelope)
+        let transportText = Self.transportPrefix + binary.base64EncodedString()
+        guard transportText.utf8.count <= Self.maximumTransportUTF8Length else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+        return transportText
+    }
+
+    func unprotect(
+        _ transportText: String,
+        chat: TelegramChatIdentity,
+        keyID: String
+    ) throws -> String {
+        guard transportText.utf8.count <= Self.maximumTransportUTF8Length,
+              transportText.hasPrefix(Self.transportPrefix) else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+
+        let encoded = String(transportText.dropFirst(Self.transportPrefix.count))
+        guard !encoded.isEmpty,
+              let binary = Data(base64Encoded: encoded),
+              binary.base64EncodedString() == encoded else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+
+        let envelope = try MessageEnvelopeCodec.decode(binary)
+        guard envelope.keyID == keyID else {
+            throw EXTREMEError.keyNotFound
+        }
+        let key = try keyAccess.decryptionKey(for: chat, keyID: keyID)
+        let plaintext = try EncryptionEngine.decrypt(
+            envelope,
+            using: key,
+            expectedKeyID: keyID,
+            context: Self.context(for: chat)
+        )
+        guard let payload = String(data: plaintext, encoding: .utf8) else {
+            throw EXTREMEError.decodingFailed
+        }
+
+        let components = payload.split(
+            separator: "\n",
+            maxSplits: 2,
+            omittingEmptySubsequences: false
+        )
+        guard components.count == 3, components[0] == "EXTREME-TEXT-V2" else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+
+        let content = String(components[2])
+        switch components[1] {
+        case "E":
+            return content
+        case "E+CE":
+            return try EncodingEngine.decode(content)
+        default:
+            throw EXTREMEError.unsupportedProtocolVersion
+        }
+    }
+
+    private static func context(for chat: TelegramChatIdentity) -> Data {
+        var context = Data("EXTREME-CHAT-TEXT-V2".utf8)
+        let identity = chat.authenticatedContext
+        var length = UInt32(identity.count).bigEndian
+        withUnsafeBytes(of: &length) {
+            context.append(contentsOf: $0)
+        }
+        context.append(identity)
+        return context
+    }
+
 }
