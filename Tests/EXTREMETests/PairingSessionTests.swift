@@ -72,6 +72,55 @@ final class PairingSessionTests: XCTestCase {
         )
     }
 
+    func testResponderSessionRejectsPreviouslyUsedInvitation() throws {
+        let agreement = PairingKeyAgreement()
+        let invitation = try PairingInvitation(
+            pairingID: UUID(),
+            publicKey: agreement.publicKey,
+            salt: PairingKeyAgreement.generateSalt()
+        )
+        let (manager, directory) = try makeInvitationManager()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        try manager.accept(invitation)
+
+        XCTAssertThrowsError(
+            try PairingResponderSession(
+                invitation: invitation,
+                invitationManager: manager
+            )
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .pairingAlreadyUsed)
+        }
+    }
+
+    func testResponderRejectsResponseTimestampOutsideInvitationWindow() throws {
+        let agreement = PairingKeyAgreement()
+        let createdAt = Date()
+        let invitation = try PairingInvitation(
+            pairingID: UUID(),
+            publicKey: agreement.publicKey,
+            salt: PairingKeyAgreement.generateSalt(),
+            createdAt: createdAt
+        )
+        let remote = PairingKeyAgreement()
+        let response = try PairingResponse(
+            pairingID: invitation.pairingID,
+            invitationID: invitation.invitationID,
+            responderPublicKey: remote.publicKey,
+            createdAt: createdAt.addingTimeInterval(-1)
+        )
+
+        XCTAssertThrowsError(
+            try response.validate(
+                for: invitation,
+                now: createdAt.addingTimeInterval(1)
+            )
+        ) { error in
+            XCTAssertEqual(error as? EXTREMEError, .invalidMessageEnvelope)
+        }
+    }
+
     func testInitiatorCannotCompleteTwice() throws {
         let agreement = PairingKeyAgreement()
 

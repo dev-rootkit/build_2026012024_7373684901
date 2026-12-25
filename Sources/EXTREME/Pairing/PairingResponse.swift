@@ -41,5 +41,12 @@ struct PairingResponse: Codable, Equatable {
         }
 
         try invitation.validate(now: now)
+
+        // The response must have been created during this invitation's valid window.
+        guard createdAt >= invitation.createdAt,
+              createdAt < invitation.expiresAt,
+              createdAt <= now else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
     }
 }
