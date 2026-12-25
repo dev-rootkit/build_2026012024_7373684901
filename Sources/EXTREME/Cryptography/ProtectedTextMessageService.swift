@@ -222,6 +222,34 @@ final class ProtectedTextMessageService {
         }
     }
 
+    /// Preferred V2 API: the conversation binding and key identity come from
+    /// a validated session, not independently supplied caller parameters.
+    func protect(
+        _ plaintext: String,
+        in session: ScopedConversationSession,
+        mode: Mode
+    ) throws -> String {
+        try protect(
+            plaintext,
+            chat: session.chat,
+            conversationID: session.conversationID,
+            keyID: session.keyID,
+            mode: mode
+        )
+    }
+
+    func unprotect(
+        _ transportText: String,
+        in session: ScopedConversationSession
+    ) throws -> String {
+        try unprotect(
+            transportText,
+            chat: session.chat,
+            conversationID: session.conversationID,
+            keyID: session.keyID
+        )
+    }
+
     /// Uses the shared pairing UUID, never a device-local Telegram account/peer ID.
     /// Both participants have different local chat identities but the same pairing ID.
     private static func context(for conversationID: UUID) -> Data {
