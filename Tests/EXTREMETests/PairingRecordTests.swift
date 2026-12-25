@@ -56,6 +56,57 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertEqual(record.remotePublicKey, remoteKey)
     }
 
+
+    func testDecodingRejectsInvalidChatIdentityAndFingerprint() throws {
+        let invalidChat: [String: Any] = [
+            "pairingID": UUID().uuidString,
+            "chatID": 0,
+            "keyID": "test-key",
+            "localPublicKey": Data(repeating: 1, count: 32).base64EncodedString(),
+            "remotePublicKey": Data(repeating: 2, count: 32).base64EncodedString(),
+            "fingerprint": "7A3F91C25D80B4E6A1B2C3D4E5F60718",
+            "status": "pending",
+            "createdAt": 0.0,
+            "updatedAt": 0.0
+        ]
+        let invalidFingerprint: [String: Any] = [
+            "pairingID": UUID().uuidString,
+            "chatID": 100,
+            "keyID": "test-key",
+            "localPublicKey": Data(repeating: 1, count: 32).base64EncodedString(),
+            "remotePublicKey": Data(repeating: 2, count: 32).base64EncodedString(),
+            "fingerprint": "７A3F91C25D80B4E6A1B2C3D4E5F6071",
+            "status": "pending",
+            "createdAt": 0.0,
+            "updatedAt": 0.0
+        ]
+
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(
+                PairingRecord.self,
+                from: JSONSerialization.data(withJSONObject: invalidChat)
+            )
+        )
+        XCTAssertThrowsError(
+            try JSONDecoder().decode(
+                PairingRecord.self,
+                from: JSONSerialization.data(withJSONObject: invalidFingerprint)
+            )
+        )
+    }
+
+    func testCodableRoundTripPreservesUpdatedAt() throws {
+        var record = try makeRecord()
+        record.status = .verified
+        record.updatedAt = Date(timeIntervalSince1970: 1_700_000_123)
+
+        let decoded = try JSONDecoder().decode(
+            PairingRecord.self,
+            from: JSONEncoder().encode(record)
+        )
+        XCTAssertEqual(decoded, record)
+    }
+
     // MARK: - Helpers
 
     private func makeRecord(
