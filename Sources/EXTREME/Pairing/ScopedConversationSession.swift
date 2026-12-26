@@ -32,8 +32,7 @@ final class ScopedConversationSession {
 
         guard let managedKey = keyManager.scopedKeys[
             try ScopedChatKeyReference(chat: chat, keyID: record.keyID)
-        ], managedKey.state.trust == .verified,
-           managedKey.state.lifecycle != .revoked else {
+        ], managedKey.state.trust == .verified else {
             throw EXTREMEError.keyNotVerified
         }
 
