@@ -149,3 +149,15 @@ Copying decrypted protected messages, forwarding protected messages, and editing
 ### Current verification status
 
 No tests or builds are being run during this work phase, per user instruction. Existing source-level code and previous CI history must not be represented as proof that the current Telegram integration compiles. Protected outgoing sending remains disabled.
+
+
+### Revoked-key historical decryption correction
+
+The user's product requirement is explicit: revoking a key must not automatically remove the ability to read historical messages. The module previously treated `revoked` as a hard decryption denial, contradicting that requirement. The policy is now:
+- encrypt: lifecycle must be `active` and trust must be `verified`;
+- decrypt: trust must be `verified` and the matching secret material must still exist and pass fingerprint validation;
+- `archived` and `revoked` keys are decrypt-only;
+- `pending` and `paired` keys cannot decrypt;
+- revocation does not erase Keychain material; explicit archive clearing remains a separate future destructive action.
+
+The module's `KeyState.canDecrypt` and `ScopedConversationSession.open` were updated, along with source-level expectations for both scoped and legacy key-manager tests. The same source changes were vendored into the Telegram fork and recorded in `submodules/EXTREME/NOTICE.md`. Tests were edited but deliberately not executed.
