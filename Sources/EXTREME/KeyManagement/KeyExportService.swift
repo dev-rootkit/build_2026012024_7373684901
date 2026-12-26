@@ -45,6 +45,7 @@ final class KeyExportService {
               managedKey.reference == reference,
               pairingRecord.chat == reference.chat,
               pairingRecord.keyID == reference.keyID,
+              UUID(uuidString: pairingRecord.keyID) == pairingRecord.pairingID,
               pairingRecord.status == .verified,
               managedKey.state.trust == .verified else {
             throw EXTREMEError.invalidConfiguration
