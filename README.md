@@ -33,7 +33,7 @@ Key encryption access requires:
 - an active, verified key for encryption;
 - secret key material to be available from Keychain.
 
-Archived keys may be used for decryption only. Revoked keys cannot be used. Secret material is stored separately from authenticated metadata.
+Archived and revoked verified keys may be used for historical decryption only; neither may encrypt new messages. Revocation does not automatically erase local key material. Secret material is stored separately from authenticated metadata.
 
 ## Important integration status
 
@@ -229,7 +229,7 @@ Required actions:
 
 Fingerprints are displayed as hexadecimal. Each chat has a separate key set. Archived keys are decrypt-only: they can open older messages but cannot encrypt new messages. Revoking a key must not automatically destroy the ability to decrypt historical messages. Clearing the archive is a separate explicit action.
 
-The module has scoped key metadata, pairing records, Keychain material, and verification groundwork. A complete chat key-list UI and all six management actions are not implemented. Important implementation gap: the current conversation-opening/send path is active-key oriented; a separate validated decrypt-only archived-key session path is still required before the archived-key requirement can be claimed complete. Revocation and archival semantics must remain distinct.
+The module has scoped key metadata, pairing records, Keychain material, and verification groundwork. A complete chat key-list UI and all six management actions are not implemented. Implementation detail: the validated conversation session can be opened for a verified archived or revoked key when its pairing record and Keychain material remain valid. `canEncrypt` remains restricted to active + verified keys, while `canDecrypt` is based on verified trust and retained key material. A separate archive-clearing action must be the only operation that destroys historical decryptability.
 
 ### 4. EXTREME Pairing
 
