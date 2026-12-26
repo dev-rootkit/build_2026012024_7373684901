@@ -24,6 +24,41 @@ public enum EXTREMEClientError: Error, Equatable {
     case operationUnavailable
 }
 
+/// Public invitation payload. It contains only public pairing data, never the shared key.
+public struct EXTREMEPairingInvitation: Equatable {
+    public let pairingID: UUID
+    public let payload: String
+    public let expiresAt: Date
+
+    public init(pairingID: UUID, payload: String, expiresAt: Date) {
+        self.pairingID = pairingID
+        self.payload = payload
+        self.expiresAt = expiresAt
+    }
+}
+
+/// Public response payload. It contains only the responder's public pairing data.
+public struct EXTREMEPairingResponse: Equatable {
+    public let pairingID: UUID
+    public let payload: String
+
+    public init(pairingID: UUID, payload: String) {
+        self.pairingID = pairingID
+        self.payload = payload
+    }
+}
+
+/// Result shown to both participants for out-of-band fingerprint comparison.
+public struct EXTREMEPairingCompletion: Equatable {
+    public let pairingID: UUID
+    public let fingerprint: String
+
+    public init(pairingID: UUID, fingerprint: String) {
+        self.pairingID = pairingID
+        self.fingerprint = fingerprint
+    }
+}
+
 /// Opaque handle for a verified conversation. Callers cannot choose its key ID
 /// or shared cryptographic conversation identifier.
 public final class EXTREMEConversation {
@@ -43,6 +78,16 @@ public final class EXTREMEClient {
     private let keyManager: KeyManager
     private let materialRepository: KeyMaterialRepository
     private let messageService: ProtectedTextMessageService
+    private let scopedPairingManager: ScopedPairingManager
+    private let keyRegistrationService: ScopedKeyRegistrationService
+    private let pairingVerificationService: ScopedPairingVerificationService
+
+    // Pairing sessions intentionally remain in memory until registration succeeds.
+    // If persistence fails after key agreement, the same derived result can be retried.
+    private var initiatorSessions: [UUID: ScopedPairingInitiatorSession] = [:]
+    private var responderSessions: [UUID: ScopedPairingResponderSession] = [:]
+    private var initiatorResults: [UUID: ScopedPairingResult] = [:]
+    private var responderResults: [UUID: ScopedPairingResult] = [:]
 
     public init() throws {
         do {
@@ -57,10 +102,176 @@ public final class EXTREMEClient {
                 materialRepository: materials
             )
 
+            let usedInvitations = try UsedInvitationStore()
+            let invitationManager = try PairingInvitationManager(store: usedInvitations)
+            let basePairingManager = PairingManager(invitationManager: invitationManager)
+            let scopedManager = ScopedPairingManager(baseManager: basePairingManager)
+
             self.pairingRecordStore = pairingStore
             self.keyManager = manager
             self.materialRepository = materials
             self.messageService = ProtectedTextMessageService(keyAccess: access)
+            self.scopedPairingManager = scopedManager
+            self.keyRegistrationService = ScopedKeyRegistrationService(
+                keyManager: manager,
+                materialRepository: materials,
+                pairingRecordStore: pairingStore
+            )
+            self.pairingVerificationService = ScopedPairingVerificationService(
+                keyManager: manager,
+                pairingRecordStore: pairingStore
+            )
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Creates a ten-minute invitation for a specific local Telegram account and peer.
+    /// The returned Base64 payload is suitable for a QR code or an authenticated manual transfer.
+    public func createPairingInvitation(
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64,
+        now: Date = Date()
+    ) throws -> EXTREMEPairingInvitation {
+        do {
+            let chat = try Self.makeIdentity(
+                accountID: accountID,
+                peerNamespace: peerNamespace,
+                peerID: peerID
+            )
+            let initiation = try scopedPairingManager.startInitiation(for: chat, now: now)
+            let session = scopedPairingManager.initiatorSession(for: initiation)
+            initiatorSessions[initiation.invitation.pairingID] = session
+            return EXTREMEPairingInvitation(
+                pairingID: initiation.invitation.pairingID,
+                payload: try Self.encodePayload(initiation.invitation),
+                expiresAt: initiation.invitation.expiresAt
+            )
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Accepts an invitation and returns a public response payload.
+    /// The invitation is one-time-use and expires after its protocol validity window.
+    public func createPairingResponse(
+        to invitationPayload: String,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64,
+        now: Date = Date()
+    ) throws -> EXTREMEPairingResponse {
+        do {
+            let invitation: PairingInvitation = try Self.decodePayload(invitationPayload)
+            let chat = try Self.makeIdentity(
+                accountID: accountID,
+                peerNamespace: peerNamespace,
+                peerID: peerID
+            )
+            let session = try scopedPairingManager.createResponderSession(
+                from: invitation,
+                for: chat,
+                now: now
+            )
+            responderSessions[invitation.pairingID] = session
+            return EXTREMEPairingResponse(
+                pairingID: invitation.pairingID,
+                payload: try Self.encodePayload(session.response)
+            )
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Completes the initiator side and persists the paired key.
+    /// The returned fingerprint must be compared with the other participant's full fingerprint.
+    public func completeInitiatedPairing(
+        pairingID: UUID,
+        responsePayload: String,
+        now: Date = Date()
+    ) throws -> EXTREMEPairingCompletion {
+        do {
+            let result: ScopedPairingResult
+            if let pending = initiatorResults[pairingID] {
+                result = pending
+            } else {
+                guard let session = initiatorSessions[pairingID] else {
+                    throw EXTREMEError.operationUnavailable
+                }
+                let response: PairingResponse = try Self.decodePayload(responsePayload)
+                result = try session.complete(with: response, now: now)
+                initiatorResults[pairingID] = result
+            }
+
+            let keyID = pairingID.uuidString.lowercased()
+            let record = try result.makeRecord(keyID: keyID)
+            try keyRegistrationService.register(result, keyID: keyID, now: now)
+            initiatorSessions.removeValue(forKey: pairingID)
+            initiatorResults.removeValue(forKey: pairingID)
+            return EXTREMEPairingCompletion(pairingID: pairingID, fingerprint: record.fingerprint)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Completes the responder side and persists the paired key.
+    public func completeAcceptedPairing(
+        pairingID: UUID,
+        now: Date = Date()
+    ) throws -> EXTREMEPairingCompletion {
+        do {
+            let result: ScopedPairingResult
+            if let pending = responderResults[pairingID] {
+                result = pending
+            } else {
+                guard let session = responderSessions[pairingID] else {
+                    throw EXTREMEError.operationUnavailable
+                }
+                result = try session.complete(now: now)
+                responderResults[pairingID] = result
+            }
+
+            let keyID = pairingID.uuidString.lowercased()
+            let record = try result.makeRecord(keyID: keyID)
+            try keyRegistrationService.register(result, keyID: keyID, now: now)
+            responderSessions.removeValue(forKey: pairingID)
+            responderResults.removeValue(forKey: pairingID)
+            return EXTREMEPairingCompletion(pairingID: pairingID, fingerprint: record.fingerprint)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Cancels any in-memory pairing session. An already shared invitation cannot be remotely revoked.
+    public func cancelPairing(pairingID: UUID) {
+        initiatorSessions.removeValue(forKey: pairingID)
+        responderSessions.removeValue(forKey: pairingID)
+        initiatorResults.removeValue(forKey: pairingID)
+        responderResults.removeValue(forKey: pairingID)
+    }
+
+    /// Confirms the complete fingerprint entered after comparing it out of band.
+    public func verifyPairing(
+        pairingID: UUID,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64,
+        fingerprint: String,
+        now: Date = Date()
+    ) throws {
+        do {
+            let chat = try Self.makeIdentity(
+                accountID: accountID,
+                peerNamespace: peerNamespace,
+                peerID: peerID
+            )
+            try pairingVerificationService.verify(
+                pairingID: pairingID,
+                in: chat,
+                enteredFingerprint: fingerprint,
+                now: now
+            )
         } catch {
             throw Self.map(error)
         }
@@ -74,19 +285,9 @@ public final class EXTREMEClient {
         peerID: Int64
     ) throws -> EXTREMEConversation {
         do {
-            let namespace: TelegramPeerNamespace
-            switch peerNamespace {
-            case .user:
-                namespace = .user
-            case .legacyGroup:
-                namespace = .legacyGroup
-            case .channel:
-                namespace = .channel
-            }
-
-            let identity = try TelegramChatIdentity(
+            let identity = try Self.makeIdentity(
                 accountID: accountID,
-                peerNamespace: namespace,
+                peerNamespace: peerNamespace,
                 peerID: peerID
             )
             let session = try ScopedConversationSession.open(
@@ -139,6 +340,41 @@ public final class EXTREMEClient {
         } catch {
             throw Self.map(error)
         }
+    }
+
+    private static func makeIdentity(
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws -> TelegramChatIdentity {
+        let namespace: TelegramPeerNamespace
+        switch peerNamespace {
+        case .user:
+            namespace = .user
+        case .legacyGroup:
+            namespace = .legacyGroup
+        case .channel:
+            namespace = .channel
+        }
+        return try TelegramChatIdentity(
+            accountID: accountID,
+            peerNamespace: namespace,
+            peerID: peerID
+        )
+    }
+
+    private static func encodePayload<T: Encodable>(_ value: T) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(value).base64EncodedString()
+    }
+
+    private static func decodePayload<T: Decodable>(_ payload: String) throws -> T {
+        guard payload.utf8.count <= 16_384,
+              let data = Data(base64Encoded: payload) else {
+            throw EXTREMEError.invalidMessageEnvelope
+        }
+        return try JSONDecoder().decode(T.self, from: data)
     }
 
     private static func map(_ error: Error) -> EXTREMEClientError {
