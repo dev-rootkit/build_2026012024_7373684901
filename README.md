@@ -213,7 +213,7 @@ The short label belongs inside the padlock artwork. Normal uses graphite; CE, E,
 
 Supported authenticated-encryption algorithms are ChaCha20-Poly1305 and AES-256-GCM. The algorithm preference is global and applies to newly created messages. Each message envelope must identify its algorithm so older messages continue to decrypt with the algorithm used when they were created. Changing the global preference must not reset keys, pairing records, or verification state. Use platform/standard cryptographic implementations; do not invent cryptographic primitives.
 
-The current module has algorithm identifiers in its message envelope and supports the two AEAD choices at package level. A complete global preference UI/persistence flow and cross-version behavior in Telegram are not yet confirmed integrated.
+The module persists a global algorithm preference for new messages (ChaCha20-Poly1305 by default, or AES-256-GCM). The selected algorithm is recorded in each envelope; decryption dispatches from the envelope's algorithm identifier, so changing the preference does not affect historical messages or key verification. Telegram settings UI for this preference is still outstanding.
 
 ### 3. EXTREME Keys
 
