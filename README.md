@@ -229,13 +229,13 @@ Required actions:
 
 Fingerprints are displayed as hexadecimal. Each chat has a separate key set. Archived keys are decrypt-only: they can open older messages but cannot encrypt new messages. Revoking a key must not automatically destroy the ability to decrypt historical messages. Clearing the archive is a separate explicit action.
 
-The module and Telegram composer now expose a per-chat key manager that lists all scoped keys together with HEX fingerprints, timestamps, status, and send/decrypt permissions. The UI provides fingerprint viewing/copying, fingerprint verification for paired keys, archive, revoke, explicit archive clearing with confirmation, a new-pairing flow for rotation, and password-protected `.extremekey` export. Export uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM; the password is not persisted and the raw secret is encrypted before file creation. A matching import/restore flow is not yet implemented. Rotation intentionally leaves the prior key active until the replacement is paired and verified. `canEncrypt` remains restricted to active + verified keys, while `canDecrypt` is based on verified trust and retained key material; archived and revoked verified keys remain decrypt-only until explicit archive clearing. The UI and export path are source-integrated but have not been built or tested in this work session.
+The module and Telegram composer expose a per-chat key manager that lists all scoped keys together with HEX fingerprints, timestamps, status, and send/decrypt permissions. The UI provides fingerprint viewing/copying, fingerprint verification for paired keys, archive, revoke, explicit archive clearing with confirmation, a new-pairing flow for rotation, and password-protected `.extremekey` export/import. Format v2 packages the secret, scoped key metadata, and verified pairing transcript together under PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM. Import authenticates and validates the package before writing, verifies the secret fingerprint, and rebinds local account/chat identifiers to the destination Telegram chat; it does not overwrite existing keys. Legacy v1 exports lack the pairing transcript and cannot restore a verified conversation. Rotation intentionally leaves the prior key active until the replacement is paired and verified. `canEncrypt` remains restricted to active + verified keys, while `canDecrypt` is based on verified trust and retained key material; archived and revoked verified keys remain decrypt-only until explicit archive clearing. The UI and import/export path are source-integrated but have not been built or tested after these changes.
 
 ### 4. EXTREME Pairing
 
 Pairing must support both QR code and Telegram invitation transfer. Invitations expire after 10 minutes, are one-time-use, and can be manually cancelled. X25519 plus HKDF derives the shared secret. Both users must compare the complete fingerprint through an independent trusted channel. Neither QR nor a Telegram invitation authenticates the peer by itself. Protected sending is forbidden until status Verified.
 
-The module's invitation API documents a 10-minute lifetime and one-time use. Telegram UI currently implements manual copy/paste exchange and fingerprint verification. QR presentation and a complete manual-cancel control are not yet implemented/confirmed. Local cancellation cannot retract a payload already delivered to another person; cancellation must invalidate the local pending invitation/session and be documented accordingly.
+The module's invitation API documents a 10-minute lifetime and one-time use. Telegram UI implements manual copy/paste exchange, QR display and scanning for both invitations and responses, fingerprint verification, and local cancellation of pending sessions. Local cancellation cannot retract a payload already delivered to another person; it invalidates only the local pending session.
 
 ### 5. EXTREME Security
 
@@ -262,7 +262,7 @@ Requirements:
 - use Face ID to unlock locally stored backups;
 - support restore on another device.
 
-Automatic backup requires a previously configured secure backup-encryption method. Passwords must never be stored in plaintext. The format must be versioned and authenticated, and restore must validate integrity before importing any keys or metadata. Backup/export UI, file formats, KDF parameters, and cross-device restore are not implemented.
+Individual-key `.extremekey` v2 export and cross-device import are implemented in source with authenticated AES-GCM encryption and PBKDF2-HMAC-SHA256. Whole-vault `.extremebackup`, automatic backup after rotation, backup retention management, and Face ID gating for locally stored backup files are not implemented. Automatic backup still requires a preconfigured secure encryption method; passwords must never be stored in plaintext.
 
 ### 7. EXTREME Notifications
 
