@@ -2,8 +2,7 @@
 name: EXTREME Swift Tests
 
 on:
-  push:
-    branches: [main]
+  # Full CI is intentionally milestone-driven; avoid a 10–15 minute run per commit.
   pull_request:
     branches: [main]
   workflow_dispatch:
