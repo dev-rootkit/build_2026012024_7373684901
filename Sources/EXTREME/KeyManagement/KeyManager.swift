@@ -356,4 +356,18 @@ final class KeyManager {
         try repository.save(updated)
         scopedKeys[reference] = updated
     }
+
+    /// Permanently removes one scoped key record after its Keychain material has
+    /// already been deleted by the owning client. Metadata persistence happens
+    /// before the in-memory index changes.
+    func removeScopedKey(_ reference: ScopedChatKeyReference) throws {
+        guard let repository = scopedMetadataRepository else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        guard scopedKeys[reference] != nil else {
+            throw EXTREMEError.keyNotFound
+        }
+        try repository.delete(reference: reference)
+        scopedKeys.removeValue(forKey: reference)
+    }
 }
