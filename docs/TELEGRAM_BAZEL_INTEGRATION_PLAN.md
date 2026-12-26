@@ -102,7 +102,7 @@ The current composer has a four-mode selector and icons, but the exact letter-in
 
 ### Global algorithm preference
 
-ChaCha20-Poly1305 and AES-256-GCM are supported algorithm choices. Add a global preference for newly created messages, persist it independently of per-chat keys, and store the selected algorithm identifier in every envelope. Decryption must dispatch from the authenticated/validated envelope algorithm identifier so historical messages remain readable after preference changes. Changing the preference must not rotate, delete, or unverify keys. Package-level AEAD support exists; global settings UI/persistence and integrated Telegram behavior remain outstanding.
+ChaCha20-Poly1305 and AES-256-GCM are supported algorithm choices. Add a global preference for newly created messages, persist it independently of per-chat keys, and store the selected algorithm identifier in every envelope. Decryption must dispatch from the authenticated/validated envelope algorithm identifier so historical messages remain readable after preference changes. Changing the preference must not rotate, delete, or unverify keys. The module now persists the global preference through UserDefaults and exposes it through `EXTREMEClient.encryptionAlgorithm`; the envelope stores the chosen algorithm and decryption dispatches from that envelope. The Telegram settings UI and end-to-end integration remain outstanding.
 
 ### Key manager
 
