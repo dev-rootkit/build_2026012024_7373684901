@@ -74,6 +74,16 @@ public final class EXTREMEConversation {
 /// Initialization restores authenticated local metadata. A conversation can
 /// be opened only when its pairing, trust metadata, and Keychain secret agree.
 public final class EXTREMEClient {
+    private static let sharedClientResult: Result<EXTREMEClient, Error> = Result {
+        try EXTREMEClient()
+    }
+
+    /// Returns the process-wide client so in-progress pairing sessions survive
+    /// navigation between Telegram chat screens.
+    public static func shared() throws -> EXTREMEClient {
+        try sharedClientResult.get()
+    }
+
     /// Identifies EXTREME transport text without attempting to decrypt it.
     public static func isProtectedText(_ text: String) -> Bool {
         return text.hasPrefix("EXTREME1:")
@@ -93,6 +103,7 @@ public final class EXTREMEClient {
     private var responderSessions: [UUID: ScopedPairingResponderSession] = [:]
     private var initiatorResults: [UUID: ScopedPairingResult] = [:]
     private var responderResults: [UUID: ScopedPairingResult] = [:]
+    private let pairingStateLock = NSLock()
 
     public init() throws {
         do {
@@ -139,6 +150,8 @@ public final class EXTREMEClient {
         peerID: Int64,
         now: Date = Date()
     ) throws -> EXTREMEPairingInvitation {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             let chat = try Self.makeIdentity(
                 accountID: accountID,
@@ -167,6 +180,8 @@ public final class EXTREMEClient {
         peerID: Int64,
         now: Date = Date()
     ) throws -> EXTREMEPairingResponse {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             let invitation: PairingInvitation = try Self.decodePayload(invitationPayload)
             let chat = try Self.makeIdentity(
@@ -196,6 +211,8 @@ public final class EXTREMEClient {
         responsePayload: String,
         now: Date = Date()
     ) throws -> EXTREMEPairingCompletion {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             let result: ScopedPairingResult
             if let pending = initiatorResults[pairingID] {
@@ -225,6 +242,8 @@ public final class EXTREMEClient {
         pairingID: UUID,
         now: Date = Date()
     ) throws -> EXTREMEPairingCompletion {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         do {
             let result: ScopedPairingResult
             if let pending = responderResults[pairingID] {
@@ -250,6 +269,8 @@ public final class EXTREMEClient {
 
     /// Cancels any in-memory pairing session. An already shared invitation cannot be remotely revoked.
     public func cancelPairing(pairingID: UUID) {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
         initiatorSessions.removeValue(forKey: pairingID)
         responderSessions.removeValue(forKey: pairingID)
         initiatorResults.removeValue(forKey: pairingID)
