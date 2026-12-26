@@ -5,7 +5,6 @@ import Foundation
 final class EncryptionAlgorithmPreferenceStore {
     static let shared = EncryptionAlgorithmPreferenceStore()
 
-    private static let defaultKey = "com.extreme.encryption.algorithm"
     private let defaults: UserDefaults
     private let key: String
     private let lock = NSLock()
