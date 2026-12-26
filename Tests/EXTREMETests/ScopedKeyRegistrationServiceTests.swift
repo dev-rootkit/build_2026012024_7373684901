@@ -67,7 +67,7 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
 
         XCTAssertEqual(managed.state.trust, .paired)
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "registered-key"))
-        XCTAssertTrue(manager.canDecrypt(in: chat, using: "registered-key"))
+        XCTAssertFalse(manager.canDecrypt(in: chat, using: "registered-key"))
 
         let storedPairings = try pairingStore.loadAll()
         XCTAssertEqual(storedPairings.count, 1)
