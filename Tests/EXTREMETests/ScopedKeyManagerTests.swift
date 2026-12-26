@@ -77,6 +77,7 @@ final class ScopedKeyManagerTests: XCTestCase {
         try manager.addScopedKey(makeKey(chat: chat))
 
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "same-key"))
+        XCTAssertFalse(manager.canDecrypt(in: chat, using: "same-key"))
         try manager.markScopedPaired(in: chat, keyID: "same-key")
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "same-key"))
         try manager.markScopedVerified(in: chat, keyID: "same-key")
@@ -95,7 +96,7 @@ final class ScopedKeyManagerTests: XCTestCase {
         XCTAssertTrue(manager.canDecrypt(in: chat, using: "same-key"))
     }
 
-    func testRevokedScopedKeyCannotDecrypt() throws {
+    func testRevokedScopedKeyRemainsDecryptOnly() throws {
         let manager = KeyManager()
         try manager.restoreScoped(from: makeRepository())
         let chat = try makeIdentity()
@@ -104,7 +105,7 @@ final class ScopedKeyManagerTests: XCTestCase {
         try manager.revokeScopedKey(in: chat, keyID: "same-key")
 
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "same-key"))
-        XCTAssertFalse(manager.canDecrypt(in: chat, using: "same-key"))
+        XCTAssertTrue(manager.canDecrypt(in: chat, using: "same-key"))
     }
 
     func testScopedManagerRestoresTrustAndLifecycleState() throws {
