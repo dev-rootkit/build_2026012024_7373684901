@@ -13,6 +13,29 @@ public enum EXTREMEProtectedMode {
     case encryptedAndCustomEncoded
 }
 
+
+/// Global algorithm preference for newly encrypted messages.
+/// The algorithm identifier is stored in each message envelope, so changing
+/// this preference never changes how historical messages are decrypted.
+public enum EXTREMEEncryptionAlgorithm: String, CaseIterable {
+    case chaCha20Poly1305 = "ChaCha20-Poly1305"
+    case aes256GCM = "AES-256-GCM"
+
+    var internalValue: EncryptionAlgorithm {
+        switch self {
+        case .chaCha20Poly1305: return .chaCha20Poly1305
+        case .aes256GCM: return .aes256GCM
+        }
+    }
+
+    init(internalValue: EncryptionAlgorithm) {
+        switch internalValue {
+        case .chaCha20Poly1305: self = .chaCha20Poly1305
+        case .aes256GCM: self = .aes256GCM
+        }
+    }
+}
+
 /// Stable, non-sensitive errors exposed to host applications.
 public enum EXTREMEClientError: Error, Equatable {
     case invalidIdentity
@@ -108,6 +131,19 @@ public final class EXTREMEClient {
     private let scopedPairingManager: ScopedPairingManager
     private let keyRegistrationService: ScopedKeyRegistrationService
     private let pairingVerificationService: ScopedPairingVerificationService
+
+    /// Process-wide algorithm preference for newly encrypted messages.
+    /// Existing message envelopes retain their own algorithm identifiers.
+    public var encryptionAlgorithm: EXTREMEEncryptionAlgorithm {
+        get {
+            EXTREMEEncryptionAlgorithm(
+                internalValue: EncryptionAlgorithmPreferenceStore.shared.currentAlgorithm
+            )
+        }
+        set {
+            EncryptionAlgorithmPreferenceStore.shared.setAlgorithm(newValue.internalValue)
+        }
+    }
 
     // Pairing sessions intentionally remain in memory until registration succeeds.
     // If persistence fails after key agreement, the same derived result can be retried.
