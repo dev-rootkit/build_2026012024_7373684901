@@ -170,6 +170,7 @@ public final class EXTREMEClient {
     private let scopedPairingManager: ScopedPairingManager
     private let keyRegistrationService: ScopedKeyRegistrationService
     private let pairingVerificationService: ScopedPairingVerificationService
+    private let keyExportService: KeyExportService
 
     /// Process-wide algorithm preference for newly encrypted messages.
     /// Existing message envelopes retain their own algorithm identifiers.
@@ -204,6 +205,7 @@ public final class EXTREMEClient {
                 keyManager: manager,
                 materialRepository: materials
             )
+            let exporter = KeyExportService(keyAccessService: access)
 
             let usedInvitations = try UsedInvitationStore()
             let invitationManager = try PairingInvitationManager(store: usedInvitations)
@@ -224,6 +226,7 @@ public final class EXTREMEClient {
                 keyManager: manager,
                 pairingRecordStore: pairingStore
             )
+            self.keyExportService = exporter
         } catch {
             throw Self.map(error)
         }
@@ -453,6 +456,31 @@ public final class EXTREMEClient {
                     )
                 }
                 .sorted { $0.createdAt > $1.createdAt }
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+
+    /// Exports verified key material as a password-protected .extremekey file.
+    /// A minimum 12-character password is required; the password is never stored.
+    public func exportKey(
+        _ keyID: String,
+        password: String,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws -> Data {
+        do {
+            let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
+            let managed = try keyManager.scopedKey(for: chat, keyID: keyID)
+            let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+            return try keyExportService.export(
+                reference: reference,
+                fingerprint: managed.fingerprint,
+                createdAt: managed.state.createdAt,
+                password: password
+            )
         } catch {
             throw Self.map(error)
         }
