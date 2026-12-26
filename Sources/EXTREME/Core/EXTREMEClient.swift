@@ -376,6 +376,9 @@ public final class EXTREMEClient {
         fingerprint: String,
         now: Date = Date()
     ) throws {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(
                 accountID: accountID,
@@ -400,6 +403,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws -> EXTREMEConversation {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let identity = try Self.makeIdentity(
                 accountID: accountID,
@@ -427,6 +433,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws -> [EXTREMEKeyInfo] {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(
                 accountID: accountID,
@@ -478,6 +487,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws -> Data {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
             let managed = try keyManager.scopedKey(for: chat, keyID: keyID)
@@ -500,6 +512,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
             try keyManager.archiveScopedKey(in: chat, keyID: keyID)
@@ -515,6 +530,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
             try keyManager.revokeScopedKey(in: chat, keyID: keyID)
@@ -530,6 +548,9 @@ public final class EXTREMEClient {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
         do {
             let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
             let removable = keyManager.scopedKeys.values.filter {
