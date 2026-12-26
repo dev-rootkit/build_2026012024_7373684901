@@ -82,6 +82,45 @@ public struct EXTREMEPairingCompletion: Equatable {
     }
 }
 
+
+/// Lifecycle/trust state presented by the key manager.
+public enum EXTREMEKeyStatus: String, CaseIterable {
+    case active = "Active"
+    case pending = "Pending"
+    case verified = "Verified"
+    case revoked = "Revoked"
+    case archived = "Archived"
+}
+
+/// Public, non-secret description of one key belonging to a Telegram chat.
+public struct EXTREMEKeyInfo: Equatable {
+    public let keyID: String
+    public let fingerprint: String
+    public let status: EXTREMEKeyStatus
+    public let createdAt: Date
+    public let updatedAt: Date
+    public let canEncrypt: Bool
+    public let canDecrypt: Bool
+
+    public init(
+        keyID: String,
+        fingerprint: String,
+        status: EXTREMEKeyStatus,
+        createdAt: Date,
+        updatedAt: Date,
+        canEncrypt: Bool,
+        canDecrypt: Bool
+    ) {
+        self.keyID = keyID
+        self.fingerprint = fingerprint
+        self.status = status
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.canEncrypt = canEncrypt
+        self.canDecrypt = canDecrypt
+    }
+}
+
 /// Opaque handle for a verified conversation. Callers cannot choose its key ID
 /// or shared cryptographic conversation identifier.
 public final class EXTREMEConversation {
@@ -372,6 +411,106 @@ public final class EXTREMEClient {
                 materialRepository: materialRepository
             )
             return EXTREMEConversation(session: session)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+
+    /// Lists every key scoped to the supplied Telegram chat. Only non-secret
+    /// metadata is returned; key material never leaves Keychain through this API.
+    public func keys(
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws -> [EXTREMEKeyInfo] {
+        do {
+            let chat = try Self.makeIdentity(
+                accountID: accountID,
+                peerNamespace: peerNamespace,
+                peerID: peerID
+            )
+            return keyManager.scopedKeys.values
+                .filter { $0.reference.chat == chat }
+                .map { managed in
+                    let status: EXTREMEKeyStatus
+                    switch managed.state.lifecycle {
+                    case .revoked:
+                        status = .revoked
+                    case .archived:
+                        status = .archived
+                    case .active:
+                        status = managed.state.trust == .verified ? .verified : .pending
+                    }
+                    return EXTREMEKeyInfo(
+                        keyID: managed.state.keyID,
+                        fingerprint: managed.fingerprint,
+                        status: status,
+                        createdAt: managed.state.createdAt,
+                        updatedAt: managed.state.updatedAt,
+                        canEncrypt: managed.state.canEncrypt,
+                        canDecrypt: managed.state.canDecrypt
+                    )
+                }
+                .sorted { $0.createdAt > $1.createdAt }
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Archives a key without deleting its secret, preserving historical decryption.
+    public func archiveKey(
+        _ keyID: String,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws {
+        do {
+            let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
+            try keyManager.archiveScopedKey(in: chat, keyID: keyID)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Revokes sending permission while retaining verified key material for history.
+    public func revokeKey(
+        _ keyID: String,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws {
+        do {
+            let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
+            try keyManager.revokeScopedKey(in: chat, keyID: keyID)
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Explicitly clears archived and revoked keys for this chat. This is the
+    /// only public operation that removes historical decryption material.
+    public func clearArchivedKeys(
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws {
+        do {
+            let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
+            let removable = keyManager.scopedKeys.values.filter {
+                $0.reference.chat == chat &&
+                ($0.state.lifecycle == .archived || $0.state.lifecycle == .revoked)
+            }
+            for managed in removable {
+                let reference = managed.reference
+                // Delete secret material first. If a later metadata write fails,
+                // the remaining record is unusable and therefore fails closed.
+                try materialRepository.delete(for: reference)
+                try keyManager.removeScopedKey(reference)
+                if let pairingID = UUID(uuidString: reference.keyID) {
+                    try pairingRecordStore.delete(pairingID: pairingID)
+                }
+            }
         } catch {
             throw Self.map(error)
         }
