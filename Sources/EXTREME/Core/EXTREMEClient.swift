@@ -494,11 +494,88 @@ public final class EXTREMEClient {
             let chat = try Self.makeIdentity(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID)
             let managed = try keyManager.scopedKey(for: chat, keyID: keyID)
             let reference = try ScopedChatKeyReference(chat: chat, keyID: keyID)
+            guard let pairingRecord = try pairingRecordStore.loadAll().first(where: {
+                $0.pairingID == UUID(uuidString: keyID)
+            }) else {
+                throw EXTREMEError.keyNotFound
+            }
             return try keyExportService.export(
                 reference: reference,
-                fingerprint: managed.fingerprint,
-                createdAt: managed.state.createdAt,
+                managedKey: managed,
+                pairingRecord: pairingRecord,
                 password: password
+            )
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Imports a password-protected v2 .extremekey package into the selected local chat.
+    /// The package is authenticated before any persistent state is changed; local Telegram
+    /// account/peer identifiers are rebound to the destination chat rather than trusted
+    /// from the source device.
+    public func importKey(
+        _ data: Data,
+        password: String,
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws -> EXTREMEKeyInfo {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+
+        do {
+            let destinationChat = try Self.makeIdentity(
+                accountID: accountID,
+                peerNamespace: peerNamespace,
+                peerID: peerID
+            )
+            let imported = try keyExportService.importBackup(
+                data: data,
+                password: password,
+                destinationChat: destinationChat
+            )
+            let reference = imported.material.reference
+            guard keyManager.scopedKeys[reference] == nil,
+                  !(try pairingRecordStore.loadAll().contains {
+                      $0.pairingID == imported.pairingRecord.pairingID
+                  }) else {
+                throw EXTREMEError.invalidConfiguration
+            }
+
+            try pairingRecordStore.save(imported.pairingRecord)
+            do {
+                try materialRepository.save(imported.material)
+            } catch {
+                try? pairingRecordStore.delete(pairingID: imported.pairingRecord.pairingID)
+                throw error
+            }
+            do {
+                try keyManager.addScopedKey(imported.managedKey)
+            } catch {
+                try? materialRepository.delete(for: reference)
+                try? pairingRecordStore.delete(pairingID: imported.pairingRecord.pairingID)
+                throw error
+            }
+
+            let state = imported.managedKey.state
+            let status: EXTREMEKeyStatus
+            switch state.lifecycle {
+            case .revoked:
+                status = .revoked
+            case .archived:
+                status = .archived
+            case .active:
+                status = state.trust == .verified ? .verified : .pending
+            }
+            return EXTREMEKeyInfo(
+                keyID: state.keyID,
+                fingerprint: imported.managedKey.fingerprint,
+                status: status,
+                createdAt: state.createdAt,
+                updatedAt: state.updatedAt,
+                canEncrypt: state.canEncrypt,
+                canDecrypt: state.canDecrypt
             )
         } catch {
             throw Self.map(error)
