@@ -7,11 +7,11 @@ Status: public facade, Bazel vendoring, Telegram identity adapter, manual pairin
 - The Swift package targets iOS 15 and macOS 12.
 - Its source types, including `ScopedConversationSession`, `TelegramChatIdentity`, `ScopedPairingRecordStore`, `KeyManager`, and `ProtectedTextMessageService`, currently use Swift's default internal access level.
 - The Telegram fork builds `TelegramUI` as a Bazel `swift_library` from `Sources/**/*.swift` in `submodules/TelegramUI/BUILD`.
-- TelegramUI's Bazel target does not currently declare an EXTREME dependency.
+- TelegramUI's Bazel target declares the vendored `//submodules/EXTREME:EXTREME` dependency; the integration remains build-unverified.
 - The Telegram fork's protected composer modes remain fail-closed. Do not remove those guards until both send and receive paths are integrated.
 - `EXTREMEClient.shared()` keeps unfinished pairing sessions alive across chat-screen navigation; the registry of opened conversations is process-local and must be repopulated after app restart.
 - The current Telegram UI exposes manual copy/paste invitation and response exchange, fingerprint verification, and reopening an already verified pairing. QR presentation is not yet implemented.
-- The primary message bubble and VoiceOver label now resolve protected envelopes through a fail-closed registry. Chat-list previews, notifications, search/indexing, and other secondary text surfaces are not yet integrated.
+- The primary message bubble and VoiceOver label resolve protected envelopes through a fail-closed registry. Chat-list previews show a generic protected label, notifications preserve ciphertext, and reply headers show a generic protected label. Search remains server-side ciphertext-only; a centralized decoded-message model and remaining secondary surfaces are incomplete.
 
 ## Required integration sequence
 
@@ -66,7 +66,7 @@ Do not enable media, forwarding, bots, voice, or scheduled sends as part of the 
 Do not decrypt only in a bubble view. Introduce one account-scoped decoded-message representation before message display-item construction. The current implementation is a process-local render registry called by the primary text bubble and VoiceOver paths. Chat-list previews now replace protected payloads with a generic protected-message label, and the notification extension preserves the stored ciphertext rather than trusting a server preview. Reply headers now replace protected message text and quoted transport envelopes with a generic protected-message label. Search/indexing remains ciphertext-only on Telegram's server side: this avoids plaintext leakage but does not provide local plaintext search. Other secondary surfaces and a centralized decoded-message model remain under audit.
 
 Audit and test:
-- message bubble and text selection;
+- supported message-bubble text display;
 - accessibility and VoiceOver;
 - chat-list previews and reply snippets;
 - notifications and lock-screen previews;
