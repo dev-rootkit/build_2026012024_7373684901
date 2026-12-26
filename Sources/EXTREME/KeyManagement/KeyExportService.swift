@@ -39,8 +39,8 @@ final class KeyExportService {
             throw EXTREMEError.invalidConfiguration
         }
 
-        let key = try keyAccessService.decryptionKey(for: reference.chat, keyID: reference.keyID)
-        let secret = key.withUnsafeBytes { Data($0) }
+        let secretKey = try keyAccessService.decryptionKey(for: reference.chat, keyID: reference.keyID)
+        let secret = secretKey.withUnsafeBytes { Data($0) }
         guard secret.count == 32 else {
             throw EXTREMEError.invalidConfiguration
         }
@@ -86,9 +86,9 @@ final class KeyExportService {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let plaintext = try encoder.encode(payload)
-        let key = SymmetricKey(data: derived)
+        let wrappingKey = SymmetricKey(data: derived)
         let aad = Data("EXTREME-KEY-EXPORT-V1".utf8)
-        let sealed = try AES.GCM.seal(plaintext, using: key, authenticating: aad)
+        let sealed = try AES.GCM.seal(plaintext, using: wrappingKey, authenticating: aad)
         guard let combined = sealed.combined else {
             throw EXTREMEError.operationUnavailable
         }
