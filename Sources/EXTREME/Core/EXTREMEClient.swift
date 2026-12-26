@@ -74,6 +74,11 @@ public final class EXTREMEConversation {
 /// Initialization restores authenticated local metadata. A conversation can
 /// be opened only when its pairing, trust metadata, and Keychain secret agree.
 public final class EXTREMEClient {
+    /// Identifies EXTREME transport text without attempting to decrypt it.
+    public static func isProtectedText(_ text: String) -> Bool {
+        return text.hasPrefix("EXTREME1:")
+    }
+
     private let pairingRecordStore: ScopedPairingRecordStore
     private let keyManager: KeyManager
     private let materialRepository: KeyMaterialRepository
