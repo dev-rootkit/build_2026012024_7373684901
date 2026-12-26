@@ -37,7 +37,7 @@ Archived and revoked verified keys may be used for historical decryption only; n
 
 ## Important integration status
 
-The package is not yet wired into TelegramUI's outgoing or incoming message pipelines. Telegram composer modes in the fork remain fail-closed and block ordinary sending while a protected mode is selected. Do not remove those guards until encrypted send and receive, previews, accessibility, notifications, and all alternate send paths are integrated and tested together.
+Outgoing protected sending is not yet wired into TelegramUI. Incoming rendering is partially integrated in the primary bubble and VoiceOver, with protected chat-list previews, ciphertext-only notifications, and generic reply-header previews. A centralized decoded-message model and the remaining secondary surfaces are still incomplete. Composer guards remain fail-closed; do not remove them until the supported encrypted text send and receive paths are integrated and verified together.
 
 A full Telegram iOS build requires Apple's toolchain on macOS. Swift Package CI alone does not establish that the fork builds or that the feature works in Telegram.
 
@@ -46,7 +46,7 @@ A full Telegram iOS build requires Apple's toolchain on macOS. Swift Package CI 
 - CE is obfuscation/encoding, not confidentiality or authentication.
 - A Telegram invitation alone does not authenticate a peer against a man-in-the-middle attack; compare the complete fingerprint through an independent channel.
 - Loss of local key material without a valid backup can make old messages unreadable.
-- Protocol context currently uses the chat's numeric identifier; production integration must use a canonical account/peer identity and document migration/versioning.
+- Legacy V1 APIs still use a numeric chat identifier and must not be used for new integrations. The scoped V2 path uses composite local account/peer identity for key lookup and the shared pairing UUID for authenticated conversation context.
 
 ## Telegram receive-side integration contract
 
@@ -56,7 +56,7 @@ The receive-side audit in the fork confirms that protected text cannot safely be
 - `submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift` builds VoiceOver labels, captions, and link accessibility data directly from `message.text`.
 - `submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift` carries the underlying message into the display item; changing only a bubble's local text would leave other consumers with ciphertext.
 
-Therefore, receive integration must introduce a single, account-scoped decoded-message representation before display-item construction, and all text consumers must use that representation consistently. The integration must also cover chat-list previews, reply snippets, search indexing/results, notification content, translation, and accessibility. Unknown or unauthenticated EXTREME payloads must remain visibly marked as protected/unreadable; they must never be treated as ordinary plaintext or partially decoded. These paths have not yet been integrated or tested.
+Therefore, receive integration must introduce a single, account-scoped decoded-message representation before display-item construction, and all text consumers must use that representation consistently. The integration must also cover chat-list previews, reply snippets, search indexing/results, notification content, translation, and accessibility. Unknown or unauthenticated EXTREME payloads must remain visibly marked as protected/unreadable; they must never be treated as ordinary plaintext or partially decoded. Only the primary bubble, VoiceOver, chat-list preview, notification ciphertext, and reply-header placeholder paths have partial source integration; a centralized decoded-message model and remaining surfaces are still incomplete and unverified.
 
 ## Composite Telegram chat identity groundwork
 
@@ -78,13 +78,13 @@ Scoped authenticated metadata, `KeyManager` APIs, pairing records, and V2 protec
 
 `ScopedKeyMetadataRepository` stores non-secret key metadata in a dedicated `scoped-key-metadata-v2.json` file. Its authenticated payload carries an explicit schema version (`2`), validates unique composite chat/key references, writes atomically, and derives a domain-separated HMAC key from the local integrity key. `ScopedManagedKey` validates that its embedded key ID matches the scoped reference and normalizes the fingerprint.
 
-The legacy `key-metadata.json` file and `KeyMetadataRepository` are unchanged. There is deliberately no automatic migration from legacy numeric `chatID` metadata: the old format does not contain enough information to infer the Telegram account and peer namespace safely. The scoped metadata repository is groundwork only; the current `KeyManager`, pairing records, and protected-message service still use legacy identifiers.
+The legacy `key-metadata.json` file and `KeyMetadataRepository` are unchanged. There is deliberately no automatic migration from legacy numeric `chatID` metadata: the old format does not contain enough information to infer the Telegram account and peer namespace safely. The legacy repositories and numeric-chat APIs remain for compatibility, but `EXTREMEClient` restores and uses the scoped-v2 key metadata, pairing records, and session-bound protected-text APIs for new integration.
 
 ### Composite-identity pairing metadata (schema v2)
 
 `ScopedPairingRecord` and `ScopedPairingRecordStore` persist pairing records bound to `TelegramChatIdentity` (local account ID, peer namespace, and peer ID). The store uses a separate `scoped-pairings-v2.json` file, explicit schema version `2`, atomic writes, unique pairing IDs, HMAC-SHA256 authentication, and a domain-separated HKDF-derived authentication key. The legacy `pairings.json` / `PairingRecord` format remains unchanged and is not automatically mapped to a composite identity.
 
-This is persistence groundwork only: the current `PairingManager`, invitation/session flow, and `PairingRecord` consumers have not yet been migrated to scoped records. Do not treat the scoped store alone as a completed end-to-end pairing workflow.
+The legacy `PairingManager` and `PairingRecord` APIs remain for compatibility. The public `EXTREMEClient` flow uses `ScopedPairingManager`, scoped records, scoped key registration, and scoped verification. Telegram UI exposes the manual exchange flow, but QR presentation and polished management remain outstanding.
 
 ### Scoped pairing registration
 
@@ -96,7 +96,7 @@ This is persistence groundwork only: the current `PairingManager`, invitation/se
 
 `KeyAccessService` now has scoped overloads that require a restored schema-v2 `KeyManager` store, a verified active key, and Keychain material under the exact local `ScopedChatKeyReference`. `ProtectedTextMessageService` has matching `protect` / `unprotect` overloads accepting the local `TelegramChatIdentity` plus a shared `conversationID` (the pairing UUID). The local account and peer identifiers are used only for local key lookup; they are deliberately excluded from AEAD associated data because the two participants have different local Telegram identities. The v2 AAD instead binds to a domain-separated, canonical encoding of the shared pairing UUID, which both endpoints obtain from the same pairing record. The authenticated plaintext marker is `EXTREME-TEXT-V2`; the legacy numeric-chat V1 methods remain available but are separate APIs and are not used as fallback.
 
-Tests were added for E+CE round-trip between two different local account identities using the same shared pairing UUID, rejection when the pairing UUID differs, rejection when no scoped key exists for the local peer namespace, and denial of encryption while the key is only paired. This service is still not wired into TelegramUI's send/receive, notification, search, preview, or accessibility paths. Do not treat protocol-v2 support in this package as an integrated Telegram client feature.
+Tests were added for E+CE round-trip between two different local account identities using the same shared pairing UUID, rejection when the pairing UUID differs, rejection when no scoped key exists for the local peer namespace, and denial of encryption while the key is only paired. Protected sending is still not wired into TelegramUI. Receive-side integration is partial as documented above; notifications, previews, and accessibility have dedicated guards, but the complete centralized display model and remaining surfaces are not finished. Do not treat protocol-v2 support in this package as a fully integrated Telegram client feature.
 
 ### Scoped pairing registration and verification
 
