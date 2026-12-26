@@ -88,3 +88,64 @@ Before enabling protected sending:
 ## Current safety rule
 
 The Telegram fork's existing fail-closed guards are intentional. Do not remove or weaken them merely because the standalone package builds or compiles for iOS Simulator. A successful package CI run is not proof of an integrated Telegram client.
+
+
+## Product requirements and implementation status (canonical baseline)
+
+The full functional specification is recorded in the root README under "Product requirements baseline (EXTREME v1)". This plan tracks integration status and must not silently downgrade or reinterpret those requirements.
+
+### Composer mode behavior
+
+Required mode labels are Normal (N), Custom Encoding (CE), Encrypted (E), and Encrypted + Custom Encoding (E+CE). The short label belongs inside the padlock artwork. Normal is graphite; all other modes are purple. Mode starts as Normal after every app launch, resets to Normal only after successful send, and remains selected after failure. CE is independently selectable and may also be combined with E.
+
+The current composer has a four-mode selector and icons, but the exact letter-in-lock artwork, specified colors, launch reset, and success/failure transitions are not yet verified as complete. Protected sends remain fail-closed. Do not change send guards until the outgoing text-only path is ready.
+
+### Global algorithm preference
+
+ChaCha20-Poly1305 and AES-256-GCM are supported algorithm choices. Add a global preference for newly created messages, persist it independently of per-chat keys, and store the selected algorithm identifier in every envelope. Decryption must dispatch from the authenticated/validated envelope algorithm identifier so historical messages remain readable after preference changes. Changing the preference must not rotate, delete, or unverify keys. Package-level AEAD support exists; global settings UI/persistence and integrated Telegram behavior remain outstanding.
+
+### Key manager
+
+Build a per-chat key manager that displays all keys together and their Active, Pending, Verified, Revoked, or Archived states. Implement View Fingerprint, Verify Fingerprint, Rotate Key, Archive Key, Revoke Key, and Export Key. Display fingerprints in HEX.
+
+Keep lifecycle and trust separate: an archived key is decrypt-only; a revoked key must not automatically delete historical decryption material; explicit archive clearing is a separate destructive operation with confirmation. Current package persistence/verification groundwork exists, but the full UI/actions do not. A dedicated archived-key decrypt-only session API is still required; the current active-session opening path must not be presented as satisfying archived historical decryption.
+
+### Pairing
+
+Required transports are QR and Telegram invitation. Invitation lifetime is 10 minutes, invitations are one-time-use, and users can manually cancel a pending invitation. The module invitation API documents expiry and one-time use; Telegram currently has manual copy/paste UI. QR and cancellation UI are outstanding. Cancellation invalidates local pending state; it cannot retract a payload already shared externally. Full fingerprint comparison through an independent trusted channel remains mandatory; neither QR nor Telegram delivery proves identity.
+
+### App security
+
+Implement an 8-digit PIN, Face ID alternative unlock, background auto-lock after five minutes, unlock after process restart, and a 30-second lockout after five incorrect PIN attempts. Never store PIN plaintext. Hide protected content while locked. Key deletion is never automatic. None of this app-level security UI/lifecycle is currently integrated; design PIN verification to account for the low entropy of an eight-digit PIN and use platform-protected storage.
+
+### Backup
+
+Implement versioned, authenticated .extremebackup archives, manual backup, automatic backup after each key rotation, retention until manual deletion, password protection, Face ID unlock for local backups, and restore on another device. Rename the proposed per-key export extension from .ghostkey to .extremekey. Before enabling automatic backups, require a configured secure encryption method; never persist the password in plaintext. KDF and AEAD parameters, import validation, file format, and UI remain design/implementation work.
+
+### Notifications and clipboard
+
+Notifications must show sender name plus ciphertext for protected messages, never plaintext, including while EXTREME is locked. No success/decryption notification is sent. Ordinary Telegram notifications remain unchanged. The existing notification path preserves stored ciphertext; sender-name and locked-state behavior still need verification.
+
+Clipboard plaintext copied through EXTREME must be cleared after 60 seconds only if the pasteboard still contains the exact value EXTREME copied. Manual copying of the original ciphertext is allowed as a separate explicit action. Respect iOS background limits: clearing is best-effort when the app can execute, not a guarantee of background execution. Clipboard feature is not implemented.
+
+### Explicitly out of scope
+
+Copying decrypted protected messages, forwarding protected messages, and editing protected messages are disabled by design. Do not spend time implementing or auditing these as supported features. Their actions must remain unavailable for protected messages. Manual copy of the original ciphertext is the sole clipboard exception.
+
+### Updated execution order
+
+1. Preserve all existing fail-closed send guards.
+2. Finish the supported incoming display path and ensure all required notification/preview/accessibility surfaces remain ciphertext-safe. Do not spend time on copy/forward/edit flows.
+3. Add global algorithm preference and authenticated envelope algorithm dispatch without changing keys or verification state.
+4. Implement a separate archived-key decrypt-only session path; keep active-key send authorization separate.
+5. Implement protected text-only outgoing send with verified active keys, transport-size validation, no plaintext fallback, and correct mode reset-on-success / preserve-on-failure behavior.
+6. Build key manager UI and lifecycle actions, preserving the distinction between archive and revoke.
+7. Implement QR pairing and pending-invitation cancellation.
+8. Implement PIN/Face ID lock lifecycle and protected-content hiding.
+9. Design and implement encrypted backup/restore, including automatic post-rotation backup only after a secure method is configured.
+10. Implement clipboard expiry with compare-before-clear and iOS execution limitations.
+11. At a major agreed checkpoint, perform the first integration build/test pass. Until then, do not launch tests or builds during ongoing work.
+
+### Current verification status
+
+No tests or builds are being run during this work phase, per user instruction. Existing source-level code and previous CI history must not be represented as proof that the current Telegram integration compiles. Protected outgoing sending remains disabled.
