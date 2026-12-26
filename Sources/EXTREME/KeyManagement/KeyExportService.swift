@@ -1,0 +1,104 @@
+import Foundation
+import CryptoKit
+import CommonCrypto
+import Security
+
+/// Password-protected export for one chat key. The exported file contains
+/// authenticated metadata and AES-GCM ciphertext; raw key bytes never appear
+/// outside the encrypted container.
+final class KeyExportService {
+    private struct Payload: Codable {
+        let version: Int
+        let keyID: String
+        let fingerprint: String
+        let createdAt: Date
+        let secret: Data
+    }
+
+    private struct Container: Codable {
+        let format: String
+        let version: Int
+        let salt: Data
+        let combinedCiphertext: Data
+    }
+
+    private let materialRepository: KeyMaterialRepository
+    private let iterations: UInt32 = 600_000
+
+    init(materialRepository: KeyMaterialRepository) {
+        self.materialRepository = materialRepository
+    }
+
+    func export(
+        reference: ScopedChatKeyReference,
+        fingerprint: String,
+        createdAt: Date,
+        password: String
+    ) throws -> Data {
+        guard password.utf8.count >= 12 else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        let secret = try materialRepository.load(for: reference)
+            .withUnsafeBytes { Data($0) }
+        guard secret.count == 32 else {
+            throw EXTREMEError.invalidConfiguration
+        }
+
+        var salt = Data(count: 16)
+        let randomStatus = salt.withUnsafeMutableBytes { bytes in
+            SecRandomCopyBytes(kSecRandomDefault, bytes.count, bytes.baseAddress!)
+        }
+        guard randomStatus == errSecSuccess else {
+            throw EXTREMEError.operationUnavailable
+        }
+
+        let passwordData = Data(password.utf8)
+        var derived = Data(count: 32)
+        let derivationStatus = derived.withUnsafeMutableBytes { derivedBytes in
+            passwordData.withUnsafeBytes { passwordBytes in
+                salt.withUnsafeBytes { saltBytes in
+                    CCKeyDerivationPBKDF(
+                        CCPBKDFAlgorithm(kCCPBKDF2),
+                        passwordBytes.bindMemory(to: Int8.self).baseAddress!,
+                        passwordData.count,
+                        saltBytes.bindMemory(to: UInt8.self).baseAddress!,
+                        salt.count,
+                        CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                        iterations,
+                        derivedBytes.bindMemory(to: UInt8.self).baseAddress!,
+                        derived.count
+                    )
+                }
+            }
+        }
+        guard derivationStatus == kCCSuccess else {
+            throw EXTREMEError.operationUnavailable
+        }
+
+        let payload = Payload(
+            version: 1,
+            keyID: reference.keyID,
+            fingerprint: fingerprint,
+            createdAt: createdAt,
+            secret: secret
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let plaintext = try encoder.encode(payload)
+        let key = SymmetricKey(data: derived)
+        let aad = Data("EXTREME-KEY-EXPORT-V1".utf8)
+        let sealed = try AES.GCM.seal(plaintext, using: key, authenticating: aad)
+        guard let combined = sealed.combined else {
+            throw EXTREMEError.operationUnavailable
+        }
+
+        let container = Container(
+            format: "EXTREMEKEY",
+            version: 1,
+            salt: salt,
+            combinedCiphertext: combined
+        )
+        return try encoder.encode(container)
+    }
+}
