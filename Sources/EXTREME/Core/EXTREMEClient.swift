@@ -443,7 +443,14 @@ public final class EXTREMEClient {
                     case .archived:
                         status = .archived
                     case .active:
-                        status = managed.state.trust == .verified ? .verified : .pending
+                        switch managed.state.trust {
+                        case .pending:
+                            status = .pending
+                        case .paired:
+                            status = .active
+                        case .verified:
+                            status = .verified
+                        }
                     }
                     return EXTREMEKeyInfo(
                         keyID: managed.state.keyID,
