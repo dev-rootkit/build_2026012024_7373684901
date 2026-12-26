@@ -118,7 +118,9 @@ final class KeyExportService {
               sourceReference.chat == sourceRecord.chat,
               sourceReference.keyID == sourceRecord.keyID,
               sourceRecord.status == .verified,
+              UUID(uuidString: sourceRecord.keyID) == sourceRecord.pairingID,
               payload.managedKey.state.trust == .verified,
+              payload.managedKey.state.updatedAt >= payload.managedKey.state.createdAt,
               Self.fingerprint(payload.secret) == payload.managedKey.fingerprint else {
             throw EXTREMEError.backupIntegrityFailure
         }
