@@ -71,7 +71,7 @@ Audit and test:
 - chat-list previews and reply snippets;
 - notifications and lock-screen previews;
 - search and indexing;
-- translation, link handling, quote matching, and copy actions.
+- translation, link handling, and quote matching.
 
 Unknown, malformed, unauthenticated, or unavailable-key EXTREME payloads must remain visibly protected/unreadable. They must never be shown as plaintext or partially decoded.
 
