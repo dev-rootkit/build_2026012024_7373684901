@@ -24,6 +24,7 @@ final class KeyExportService {
 
     private let keyAccessService: KeyAccessService
     private let iterations: UInt32 = 600_000
+    private let derivedKeyByteCount = 32
 
     init(keyAccessService: KeyAccessService) {
         self.keyAccessService = keyAccessService
@@ -54,7 +55,8 @@ final class KeyExportService {
         }
 
         let passwordData = Data(password.utf8)
-        var derived = Data(count: 32)
+        var derived = Data(count: derivedKeyByteCount)
+        let outputByteCount = derivedKeyByteCount
         let derivationStatus = derived.withUnsafeMutableBytes { derivedBytes in
             passwordData.withUnsafeBytes { passwordBytes in
                 salt.withUnsafeBytes { saltBytes in
@@ -67,7 +69,7 @@ final class KeyExportService {
                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
                         iterations,
                         derivedBytes.bindMemory(to: UInt8.self).baseAddress!,
-                        derived.count
+                        outputByteCount
                     )
                 }
             }
