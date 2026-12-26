@@ -12,7 +12,7 @@ final class EncryptionAlgorithmPreferenceStore {
 
     init(
         defaults: UserDefaults = .standard,
-        key: String = EncryptionAlgorithmPreferenceStore.defaultKey
+        key: String = "com.extreme.encryption.algorithm"
     ) {
         self.defaults = defaults
         self.key = key
