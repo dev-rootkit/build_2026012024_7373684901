@@ -52,7 +52,7 @@ A full Telegram iOS build requires Apple's toolchain on macOS. Swift Package CI 
 
 The receive-side audit in the fork confirms that protected text cannot safely be decoded only inside the visible bubble node:
 
-- `submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift` reads `item.message.text` for the displayed text, quote matching, emoji handling, and selection/quote actions.
+- `submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift` reads `item.message.text` for the displayed text, quote matching, emoji handling, and other presentation paths. Decrypted protected-message copying, forwarding, and editing are disabled by product design.
 - `submodules/TelegramUI/Components/Chat/ChatMessageItemView/Sources/ChatMessageItemView.swift` builds VoiceOver labels, captions, and link accessibility data directly from `message.text`.
 - `submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift` carries the underlying message into the display item; changing only a bubble's local text would leave other consumers with ciphertext.
 
