@@ -69,15 +69,14 @@ final class KeyManagerTests: XCTestCase {
 
     // MARK: - Decryption Tests
 
-    func testRevokedKeyCannotDecrypt() throws {
+    func testRevokedVerifiedKeyRemainsDecryptOnly() throws {
         let manager = KeyManager()
-        try manager.addKey(makeKey())
+        try manager.addKey(makeKey(trust: .verified))
 
         try manager.revokeKey(in: 100, keyID: "test-key")
 
-        XCTAssertFalse(
-            manager.canDecrypt(in: 100, using: "test-key")
-        )
+        XCTAssertFalse(manager.canEncrypt(in: 100, using: "test-key"))
+        XCTAssertTrue(manager.canDecrypt(in: 100, using: "test-key"))
     }
 
     // MARK: - Chat Isolation Tests
