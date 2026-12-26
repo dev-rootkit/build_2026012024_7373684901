@@ -166,7 +166,7 @@ final class ProtectedTextMessageService {
         let envelope = try EncryptionEngine.encrypt(
             payload,
             using: key,
-            algorithm: algorithm,
+            algorithm: algorithmOverride ?? algorithmPreference.currentAlgorithm,
             keyID: keyID,
             context: Self.context(for: conversationID)
         )
