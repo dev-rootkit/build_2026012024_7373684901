@@ -138,3 +138,50 @@ let wireText = try extreme.protectText(
 
 `EXTREMEClient` currently exposes protected text modes E and E+CE. CE-only remains a reversible encoding service and is not encryption. The facade does not itself connect to Telegram's outgoing or incoming message pipelines; host integration must still preserve fail-closed behavior and complete the receive-side audit described in [the Telegram Bazel integration plan](docs/TELEGRAM_BAZEL_INTEGRATION_PLAN.md).
 
+### Public pairing API
+
+The public facade now exposes the complete local pairing lifecycle without exposing raw symmetric keys:
+
+1. The initiating client calls `createPairingInvitation(...)` and displays the returned public payload as a QR code or transfers it through an authenticated channel.
+2. The receiving client calls `createPairingResponse(to:...)` and returns the response payload.
+3. The initiator calls `completeInitiatedPairing(pairingID:responsePayload:)`; the receiver calls `completeAcceptedPairing(pairingID:)`.
+4. Both participants compare the full fingerprint independently, then call `verifyPairing(...fingerprint:)` with the fingerprint they received out of band.
+5. Only after verification can `openConversation(...)` succeed and protected sending be enabled.
+
+The invitation lifetime is ten minutes and invitations are one-time-use. The invitation and response payloads contain public protocol data only. The client keeps unfinished pairing sessions in memory; if the app is closed before completion, the pairing must be restarted. A locally cancelled invitation cannot be remotely revoked after it has already been shared.
+
+Example of the public API shape:
+
+```swift
+let invitation = try initiator.createPairingInvitation(
+    accountID: localAccountId,
+    peerNamespace: .user,
+    peerID: peerId
+)
+
+let response = try receiver.createPairingResponse(
+    to: invitation.payload,
+    accountID: receiverAccountId,
+    peerNamespace: .user,
+    peerID: samePeerId
+)
+
+let first = try initiator.completeInitiatedPairing(
+    pairingID: invitation.pairingID,
+    responsePayload: response.payload
+)
+let second = try receiver.completeAcceptedPairing(
+    pairingID: invitation.pairingID
+)
+
+// Compare the complete fingerprints out of band before verifying either side.
+try initiator.verifyPairing(
+    pairingID: invitation.pairingID,
+    accountID: localAccountId,
+    peerNamespace: .user,
+    peerID: peerId,
+    fingerprint: fingerprintReadFromReceiver
+)
+```
+
+The public pairing API is source-level work and still requires integration into TelegramUI's QR/invitation screens, persistent UI state, and lifecycle handling. It does not by itself make protected sending available.
