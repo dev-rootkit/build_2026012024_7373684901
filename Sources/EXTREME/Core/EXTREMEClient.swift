@@ -74,14 +74,26 @@ public final class EXTREMEConversation {
 /// Initialization restores authenticated local metadata. A conversation can
 /// be opened only when its pairing, trust metadata, and Keychain secret agree.
 public final class EXTREMEClient {
-    private static let sharedClientResult: Result<EXTREMEClient, Error> = Result {
-        try EXTREMEClient()
+    private final class SharedState {
+        let lock = NSLock()
+        var client: EXTREMEClient?
     }
 
+    private static let sharedState = SharedState()
+
     /// Returns the process-wide client so in-progress pairing sessions survive
-    /// navigation between Telegram chat screens.
+    /// navigation between Telegram chat screens. Initialization failures are
+    /// not cached, allowing a later retry after Keychain becomes available.
     public static func shared() throws -> EXTREMEClient {
-        try sharedClientResult.get()
+        let state = sharedState
+        state.lock.lock()
+        defer { state.lock.unlock() }
+        if let client = state.client {
+            return client
+        }
+        let client = try EXTREMEClient()
+        state.client = client
+        return client
     }
 
     /// Identifies EXTREME transport text without attempting to decrypt it.
