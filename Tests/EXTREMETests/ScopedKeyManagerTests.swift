@@ -133,6 +133,22 @@ final class ScopedKeyManagerTests: XCTestCase {
         )
     }
 
+    func testExplicitScopedKeyRemovalDeletesArchivedMetadata() throws {
+        let repository = try makeRepository()
+        let manager = KeyManager()
+        try manager.restoreScoped(from: repository)
+        let chat = try makeIdentity()
+        let key = try makeKey(chat: chat, trust: .verified)
+        try manager.addScopedKey(key)
+        try manager.archiveScopedKey(in: chat, keyID: "same-key")
+
+        XCTAssertTrue(manager.canDecrypt(in: chat, using: "same-key"))
+        try manager.removeScopedKey(key.reference)
+
+        XCTAssertFalse(manager.canDecrypt(in: chat, using: "same-key"))
+        XCTAssertTrue(try repository.loadAll().isEmpty)
+    }
+
     func testFailedPersistenceDoesNotMutateInMemoryScopedState() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
