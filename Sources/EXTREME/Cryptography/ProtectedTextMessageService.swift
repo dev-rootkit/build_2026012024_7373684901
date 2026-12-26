@@ -18,14 +18,17 @@ final class ProtectedTextMessageService {
     private static let contextDomain = Data("EXTREME-CHAT-TEXT-V1".utf8)
 
     private let keyAccess: KeyAccessService
-    private let algorithm: EncryptionAlgorithm
+    private let algorithmOverride: EncryptionAlgorithm?
+    private let algorithmPreference: EncryptionAlgorithmPreferenceStore
 
     init(
         keyAccess: KeyAccessService,
-        algorithm: EncryptionAlgorithm = .chaCha20Poly1305
+        algorithm: EncryptionAlgorithm? = nil,
+        algorithmPreference: EncryptionAlgorithmPreferenceStore = .shared
     ) {
         self.keyAccess = keyAccess
-        self.algorithm = algorithm
+        self.algorithmOverride = algorithm
+        self.algorithmPreference = algorithmPreference
     }
 
     /// Legacy V1 only. Do not use for new integrations; it binds only a numeric chat ID.
@@ -59,7 +62,7 @@ final class ProtectedTextMessageService {
         let envelope = try EncryptionEngine.encrypt(
             payload,
             using: key,
-            algorithm: algorithm,
+            algorithm: algorithmOverride ?? algorithmPreference.currentAlgorithm,
             keyID: keyID,
             context: Self.context(for: chatID)
         )
