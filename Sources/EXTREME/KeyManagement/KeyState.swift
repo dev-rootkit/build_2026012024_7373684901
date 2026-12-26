@@ -25,7 +25,10 @@ struct KeyState: Codable, Equatable {
         lifecycle == .active && trust == .verified
     }
 
+    // Historical readability is independent from permission to send. A verified
+    // revoked key remains available for decrypting old messages until the user
+    // explicitly clears its archive; pending/paired keys are not trusted to decrypt.
     var canDecrypt: Bool {
-        lifecycle != .revoked
+        trust == .verified
     }
 }
