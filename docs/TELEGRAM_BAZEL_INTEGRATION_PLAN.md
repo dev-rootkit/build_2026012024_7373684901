@@ -106,9 +106,9 @@ ChaCha20-Poly1305 and AES-256-GCM are supported algorithm choices. Add a global 
 
 ### Key manager
 
-Build a per-chat key manager that displays all keys together and their Active, Pending, Verified, Revoked, or Archived states. Implement View Fingerprint, Verify Fingerprint, Rotate Key, Archive Key, Revoke Key, and Export Key. Display fingerprints in HEX.
+The source integration now exposes `EXTREMEClient.keys(...)` and typed `EXTREMEKeyInfo` metadata for every key belonging to the current account/chat. The composer pairing menu opens a key-manager action sheet showing all keys, HEX fingerprints, timestamps, status, and send/decrypt permissions. Available actions include fingerprint viewing/copying, fingerprint verification for paired keys, archive, revoke, explicit archive clearing with confirmation, a new pairing invitation for rotation, and password-protected `.extremekey` export. Export derives a 256-bit wrapping key with PBKDF2-HMAC-SHA256 (600,000 iterations) and encrypts the key payload with AES-256-GCM. The export password is not stored. A matching import/restore flow is still outstanding.
 
-Keep lifecycle and trust separate: an archived key is decrypt-only; a revoked key must not automatically delete historical decryption material; explicit archive clearing is a separate destructive operation with confirmation. Current package persistence/verification groundwork exists, but the full UI/actions do not. A dedicated archived-key decrypt-only session API is still required; the current active-session opening path must not be presented as satisfying archived historical decryption.
+Keep lifecycle and trust separate: archived and revoked verified keys remain decrypt-only; neither operation deletes key material. Explicit archive clearing deletes Keychain material and metadata and is separate from lifecycle changes. Rotation creates a replacement pairing but leaves the existing key active until the replacement is verified. The UI/API/export work is source-integrated but unbuilt and untested. Do not treat this as a verified compile result.
 
 ### Pairing
 
