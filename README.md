@@ -111,3 +111,30 @@ The unscoped V1 methods that accept only a numeric `chatID`, and the transitiona
 `ScopedConversationSession.open(...)` is the preferred entry point for V2 protected text. It loads an authenticated pairing record by pairing UUID, verifies that its stored composite Telegram identity matches the local chat, requires both the pairing record and scoped key metadata to be verified, and confirms that the 32-byte secret is still present in the device Keychain. The resulting session carries the chat identity, shared pairing UUID, and key ID as one validated handle. New `ProtectedTextMessageService` overloads accept this session rather than three independent caller-supplied values. The `KeyAccessService` still checks current key lifecycle/trust on every encrypt/decrypt operation, so a previously opened session does not override later revocation.
 
 Fingerprint verification is retryable across the two authenticated metadata stores: the `KeyManager` send gate is advanced first, and the pairing record is marked verified afterward. If the second persistence step fails, session opening remains blocked until a retry reconciles the record. Package tests now cover session identity mismatch, unknown pairing IDs, and a session-bound protected-text round trip. These are source-level tests; no build/test result is claimed here.
+
+## Public host-application API
+
+`EXTREMEClient` is the narrow public entry point intended for TelegramUI integration. It restores authenticated scoped metadata during initialization and opens only a locally verified pairing.
+
+The host supplies its local Telegram account and peer identity; it does not supply a key ID or shared cryptographic conversation ID. The returned `EXTREMEConversation` is an opaque handle that can be used only with the client that opened it.
+
+Example:
+
+```swift
+let extreme = try EXTREMEClient()
+let conversation = try extreme.openConversation(
+    pairingID: pairingID,
+    accountID: telegramAccountId,
+    peerNamespace: .user,
+    peerID: telegramPeerId
+)
+
+let wireText = try extreme.protectText(
+    draft,
+    in: conversation,
+    mode: .encrypted
+)
+```
+
+`EXTREMEClient` currently exposes protected text modes E and E+CE. CE-only remains a reversible encoding service and is not encryption. The facade does not itself connect to Telegram's outgoing or incoming message pipelines; host integration must still preserve fail-closed behavior and complete the receive-side audit described in [the Telegram Bazel integration plan](docs/TELEGRAM_BAZEL_INTEGRATION_PLAN.md).
+
