@@ -63,7 +63,7 @@ Do not enable media, forwarding, bots, voice, or scheduled sends as part of the 
 
 ### 5. Integrate receive before rendering — partial implementation
 
-Do not decrypt only in a bubble view. Introduce one account-scoped decoded-message representation before message display-item construction. The current implementation is a process-local render registry called by the primary text bubble and VoiceOver paths. Chat-list previews now replace protected payloads with a generic protected-message label, and the notification extension preserves the stored ciphertext rather than trusting a server preview. This is still not the final centralized decoded-message model; reply snippets, search/indexing, and other secondary surfaces remain under audit.
+Do not decrypt only in a bubble view. Introduce one account-scoped decoded-message representation before message display-item construction. The current implementation is a process-local render registry called by the primary text bubble and VoiceOver paths. Chat-list previews now replace protected payloads with a generic protected-message label, and the notification extension preserves the stored ciphertext rather than trusting a server preview. Reply headers now replace protected message text and quoted transport envelopes with a generic protected-message label. Search/indexing remains ciphertext-only on Telegram's server side: this avoids plaintext leakage but does not provide local plaintext search. Other secondary surfaces and a centralized decoded-message model remain under audit.
 
 Audit and test:
 - message bubble and text selection;
