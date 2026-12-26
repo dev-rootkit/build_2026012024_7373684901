@@ -114,7 +114,7 @@ Fingerprint verification is retryable across the two authenticated metadata stor
 
 ## Public host-application API
 
-`EXTREMEClient` is the narrow public entry point intended for TelegramUI integration. It restores authenticated scoped metadata during initialization and opens only a locally verified pairing.
+`EXTREMEClient` is the narrow public entry point intended for TelegramUI integration. It restores authenticated scoped metadata during initialization and opens only a locally verified pairing. In TelegramUI, use `try EXTREMEClient.shared()` so an in-progress pairing session survives navigation between chat screens; the shared accessor retries initialization if Keychain is temporarily unavailable.
 
 The host supplies its local Telegram account and peer identity; it does not supply a key ID or shared cryptographic conversation ID. The returned `EXTREMEConversation` is an opaque handle that can be used only with the client that opened it.
 
@@ -184,4 +184,9 @@ try initiator.verifyPairing(
 )
 ```
 
-The public pairing API is source-level work and still requires integration into TelegramUI's QR/invitation screens, persistent UI state, and lifecycle handling. It does not by itself make protected sending available.
+The Telegram fork now exposes a basic manual copy/paste pairing flow, fingerprint verification, and reopening of a verified pairing from the composer menu. QR presentation and polished persistent pairing management remain future work. The process-local display registry must be repopulated by reopening a verified pairing after app restart. This UI work does not by itself make protected sending available.
+
+
+### Protected message display registry
+
+`EXTREMEConversationRegistry` holds opaque verified conversation handles in process memory and resolves `EXTREME1:` transport strings for Telegram's renderers. It returns a protected/unavailable result rather than falling back to raw transport text when no verified session exists or decryption fails. The Telegram integration currently uses it for the primary message bubble and VoiceOver text. Chat-list previews, notifications, search/indexing, and other secondary surfaces still require audit and integration.
