@@ -190,3 +190,107 @@ The Telegram fork now exposes a basic manual copy/paste pairing flow, fingerprin
 ### Protected message display registry
 
 `EXTREMEConversationRegistry` holds opaque verified conversation handles in process memory and resolves `EXTREME1:` transport strings for Telegram's renderers. It returns a protected/unavailable result rather than falling back to raw transport text when no verified session exists or decryption fails. The Telegram integration currently uses it for the primary message bubble and VoiceOver text. Chat-list previews now show a generic protected-message label instead of the transport payload, and the notification extension preserves the stored ciphertext rather than trusting a server-provided preview. Reply headers now replace protected message text and quoted transport envelopes with a generic protected-message label. Telegram server-side search remains ciphertext-only (so it does not expose plaintext, but cannot search decrypted text locally); other secondary surfaces still require audit and integration.
+
+
+## Product requirements baseline (EXTREME v1)
+
+This section is the functional product specification. It supersedes any older wording elsewhere in this README where the implementation status or intended behavior differs. A requirement listed here is not evidence that it is already implemented.
+
+### 1. EXTREME Mode
+
+The composer mode control sits beside the message input and opens a menu with full mode names:
+
+| Mode | Short label |
+|---|---|
+| Normal | N |
+| Custom Encoding | CE |
+| Encrypted | E |
+| Encrypted + Custom Encoding | E+CE |
+
+The short label belongs inside the padlock artwork. Normal uses graphite; CE, E, and E+CE use purple. The selected mode starts as Normal on every app launch. After a successful send it resets to Normal; after a failed send it remains selected. CE may be used alone or combined with encryption. These are required UI/state semantics; current integration has a mode selector, but exact artwork, colors, launch reset, and success/failure transitions are not yet confirmed complete.
+
+### 2. EXTREME Encryption
+
+Supported authenticated-encryption algorithms are ChaCha20-Poly1305 and AES-256-GCM. The algorithm preference is global and applies to newly created messages. Each message envelope must identify its algorithm so older messages continue to decrypt with the algorithm used when they were created. Changing the global preference must not reset keys, pairing records, or verification state. Use platform/standard cryptographic implementations; do not invent cryptographic primitives.
+
+The current module has algorithm identifiers in its message envelope and supports the two AEAD choices at package level. A complete global preference UI/persistence flow and cross-version behavior in Telegram are not yet confirmed integrated.
+
+### 3. EXTREME Keys
+
+The key-management screen must show all keys associated with the selected chat together, with these lifecycle/trust statuses: Active, Pending, Verified, Revoked, Archived.
+
+Required actions:
+- View Fingerprint
+- Verify Fingerprint
+- Rotate Key
+- Archive Key
+- Revoke Key
+- Export Key
+
+Fingerprints are displayed as hexadecimal. Each chat has a separate key set. Archived keys are decrypt-only: they can open older messages but cannot encrypt new messages. Revoking a key must not automatically destroy the ability to decrypt historical messages. Clearing the archive is a separate explicit action.
+
+The module has scoped key metadata, pairing records, Keychain material, and verification groundwork. A complete chat key-list UI and all six management actions are not implemented. Important implementation gap: the current conversation-opening/send path is active-key oriented; a separate validated decrypt-only archived-key session path is still required before the archived-key requirement can be claimed complete. Revocation and archival semantics must remain distinct.
+
+### 4. EXTREME Pairing
+
+Pairing must support both QR code and Telegram invitation transfer. Invitations expire after 10 minutes, are one-time-use, and can be manually cancelled. X25519 plus HKDF derives the shared secret. Both users must compare the complete fingerprint through an independent trusted channel. Neither QR nor a Telegram invitation authenticates the peer by itself. Protected sending is forbidden until status Verified.
+
+The module's invitation API documents a 10-minute lifetime and one-time use. Telegram UI currently implements manual copy/paste exchange and fingerprint verification. QR presentation and a complete manual-cancel control are not yet implemented/confirmed. Local cancellation cannot retract a payload already delivered to another person; cancellation must invalidate the local pending invitation/session and be documented accordingly.
+
+### 5. EXTREME Security
+
+Required app-level access controls:
+- 8-digit PIN;
+- Face ID as an alternative unlock method;
+- automatic lock after 5 minutes in the background;
+- unlock required after app restart;
+- 30-second lockout after 5 incorrect PIN attempts;
+- key deletion never happens automatically;
+- protected content is hidden while EXTREME is locked.
+
+The PIN must never be stored in plaintext. A production design must use a suitable salted password/PIN derivation and protected verification material, with careful consideration of the limited entropy of an 8-digit PIN and iOS Keychain/Secure Enclave capabilities. These controls are product requirements, not currently integrated features.
+
+### 6. EXTREME Backup
+
+Required backup format: .extremebackup. The proposed individual-key export extension is .extremekey (replacing the earlier .ghostkey proposal).
+
+Requirements:
+- user-triggered manual backups;
+- automatic backup after every key rotation;
+- retain all backups until the user manually deletes them;
+- password-protect backup contents;
+- use Face ID to unlock locally stored backups;
+- support restore on another device.
+
+Automatic backup requires a previously configured secure backup-encryption method. Passwords must never be stored in plaintext. The format must be versioned and authenticated, and restore must validate integrity before importing any keys or metadata. Backup/export UI, file formats, KDF parameters, and cross-device restore are not implemented.
+
+### 7. EXTREME Notifications
+
+Notifications show the sender's name and the protected ciphertext, never the decrypted protected message. Do not send a separate notification announcing successful decryption. Ordinary Telegram messages retain standard notification behavior. Ciphertext remains available in notifications even while EXTREME is locked.
+
+The current fork has a notification guard that preserves the stored ciphertext for EXTREME payloads. Sender-name behavior and locked-state behavior still require end-to-end verification; no plaintext decryption should be added to the notification extension.
+
+### 8. EXTREME Clipboard
+
+Required behavior:
+- clear copied EXTREME plaintext after 60 seconds;
+- clear only if the clipboard still contains the exact text EXTREME copied, never overwrite newer user clipboard content;
+- permit a deliberate manual copy of the original ciphertext;
+- respect iOS background execution and pasteboard limitations.
+
+This is not implemented. A background timer cannot be assumed to run reliably on iOS; implement best-effort expiration when the app is active and document platform limits. Do not promise guaranteed background clearing.
+
+### Explicitly disabled protected-message operations
+
+Copying decrypted protected messages, forwarding protected messages, and editing protected messages are disabled by design. Do not spend implementation effort on enabling or auditing these as user features. Keep the corresponding Telegram actions unavailable for protected messages. Manual copying of the original ciphertext is a separate, explicit clipboard feature.
+
+### Product-wide invariants
+
+- No plaintext fallback when encryption, verification, key access, or decoding fails.
+- No protected send before Verified state and a valid active key.
+- Archived keys may decrypt historical messages only; they never send.
+- Revocation must not silently erase historical decryptability; archive clearing is explicit.
+- Notifications and lock-screen surfaces never reveal protected plaintext.
+- CE is reversible encoding, not cryptographic protection.
+- Unsupported media and other non-text message types remain unavailable until separately designed and protected.
+- The current implementation status must be documented separately from requirements; do not describe planned controls as shipped.
