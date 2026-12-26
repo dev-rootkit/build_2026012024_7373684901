@@ -1,6 +1,6 @@
 # TelegramUI integration readiness
 
-Status: package-level cryptography and pairing are implemented and tested, but TelegramUI integration is not complete.
+Status: public facade, Bazel vendoring, Telegram identity adapter, manual pairing UI, and initial protected-message rendering hooks are implemented in source. No Telegram build or tests have been run for these integration changes. Protected sending remains fail-closed.
 
 ## Verified repository facts
 
@@ -9,10 +9,13 @@ Status: package-level cryptography and pairing are implemented and tested, but T
 - The Telegram fork builds `TelegramUI` as a Bazel `swift_library` from `Sources/**/*.swift` in `submodules/TelegramUI/BUILD`.
 - TelegramUI's Bazel target does not currently declare an EXTREME dependency.
 - The Telegram fork's protected composer modes remain fail-closed. Do not remove those guards until both send and receive paths are integrated.
+- `EXTREMEClient.shared()` keeps unfinished pairing sessions alive across chat-screen navigation; the registry of opened conversations is process-local and must be repopulated after app restart.
+- The current Telegram UI exposes manual copy/paste invitation and response exchange, fingerprint verification, and reopening an already verified pairing. QR presentation is not yet implemented.
+- The primary message bubble and VoiceOver label now resolve protected envelopes through a fail-closed registry. Chat-list previews, notifications, search/indexing, and other secondary text surfaces are not yet integrated.
 
 ## Required integration sequence
 
-### 1. Establish a public, narrow module facade
+### 1. Establish a public, narrow module facade — source complete
 
 Do not make every internal implementation type public. Add a deliberately small public API that owns construction and lifecycle of the internal stores and services.
 
@@ -26,7 +29,7 @@ The facade must:
 
 Add public API tests proving callers cannot create a usable session from unverified or mismatched state. Keep all existing internal implementation types internal.
 
-### 2. Vendor the module into the Telegram fork
+### 2. Vendor the module into the Telegram fork — source complete, build unverified
 
 The current Telegram fork uses Bazel rather than Swift Package Manager for TelegramUI. A local Swift package dependency should not be assumed to work in that build.
 
@@ -39,13 +42,13 @@ Preferred integration shape:
 
 Before merging source copies, record the exact upstream module commit in a small provenance file so vendored code can be updated reproducibly.
 
-### 3. Bind Telegram identity correctly
+### 3. Bind Telegram identity correctly — adapter added, build unverified
 
 Build the module's local identity from the actual Telegram account ID and peer namespace/ID. Do not use only a numeric peer ID.
 
 The local account/peer identity is for local key lookup. The shared pairing UUID remains the cross-device conversation binding used by the V2 authenticated encryption context. Never substitute one participant's local Telegram identifiers into the shared AAD.
 
-### 4. Integrate outgoing text first
+### 4. Integrate outgoing text first — not yet enabled
 
 Only after the public facade and Bazel target compile:
 - intercept the single canonical text-send boundary;
@@ -58,9 +61,9 @@ Only after the public facade and Bazel target compile:
 
 Do not enable media, forwarding, bots, voice, or scheduled sends as part of the text MVP.
 
-### 5. Integrate receive before rendering
+### 5. Integrate receive before rendering — partial implementation
 
-Do not decrypt only in a bubble view. Introduce one account-scoped decoded-message representation before message display-item construction.
+Do not decrypt only in a bubble view. Introduce one account-scoped decoded-message representation before message display-item construction. The current implementation is a process-local render registry called by the primary text bubble and VoiceOver paths; it is not yet the final centralized decoded-message model.
 
 Audit and test:
 - message bubble and text selection;
