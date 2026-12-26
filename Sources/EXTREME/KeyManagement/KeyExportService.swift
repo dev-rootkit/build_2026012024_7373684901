@@ -22,11 +22,11 @@ final class KeyExportService {
         let combinedCiphertext: Data
     }
 
-    private let materialRepository: KeyMaterialRepository
+    private let keyAccessService: KeyAccessService
     private let iterations: UInt32 = 600_000
 
-    init(materialRepository: KeyMaterialRepository) {
-        self.materialRepository = materialRepository
+    init(keyAccessService: KeyAccessService) {
+        self.keyAccessService = keyAccessService
     }
 
     func export(
@@ -39,8 +39,8 @@ final class KeyExportService {
             throw EXTREMEError.invalidConfiguration
         }
 
-        let secret = try materialRepository.load(for: reference)
-            .withUnsafeBytes { Data($0) }
+        let key = try keyAccessService.decryptionKey(for: reference.chat, keyID: reference.keyID)
+        let secret = key.withUnsafeBytes { Data($0) }
         guard secret.count == 32 else {
             throw EXTREMEError.invalidConfiguration
         }
