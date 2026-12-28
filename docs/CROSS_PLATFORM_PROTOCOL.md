@@ -33,7 +33,7 @@ Bound input before allocation. Require canonical Base64, complete consumption, s
 
 ## CE alone
 
-The iOS composer uses EXTREMECE1: followed by Base64(UTF-8(CE(source))), at most 4096 bytes total. The package helper CustomEncodingMessageService instead emits EXTREME-CE1: plus raw CE characters. These are distinct formats. The fork profile above governs new interop fixtures. Keep the helper separate pending a compatibility decision. Standalone CE has no authentication or recipient restriction.
+The iOS composer uses EXTREMECE1: followed by Base64(UTF-8(CE(source))), at most 4096 bytes total. Both the client and package emit this format. Reject empty, noncanonical Base64 and invalid UTF-8. Only the package helper retains read compatibility with the earlier EXTREME-CE1: plus raw CE characters. Telegram does not recognize this old package-only prefix. Never attempt the legacy decoder on malformed canonical payloads. Standalone CE has no authentication or recipient restriction.
 
 ## Pairing
 
