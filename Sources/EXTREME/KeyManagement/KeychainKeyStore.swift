@@ -55,6 +55,22 @@ final class KeychainKeyStore {
         try delete(account: scopedAccount(for: reference))
     }
 
+    /// Creation never updates an existing item, even if its metadata is missing.
+    func insert(_ data: Data, for reference: ScopedChatKeyReference) throws {
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: scopedAccount(for: reference),
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            if status == errSecDuplicateItem { throw EXTREMEError.persistenceUnavailable }
+            throw EXTREMEError.operationUnavailable
+        }
+    }
+
     // MARK: - Keychain primitives
 
     private func save(_ data: Data, account: String) throws {

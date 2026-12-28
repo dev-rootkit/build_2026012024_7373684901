@@ -31,31 +31,57 @@ final class ScopedKeyRegistrationService {
         let managedKey = try pairing.makeManagedKey(keyID: keyID, now: now)
         let pairingRecord = try pairing.makeRecord(keyID: keyID, status: .paired)
 
-        guard keyManager.scopedKeys[material.reference] == nil,
-              !(try pairingRecordStore.loadAll().contains {
-                  $0.pairingID == pairing.result.pairingID
-              }) else {
+        try persist(material: material, managedKey: managedKey, record: pairingRecord)
+        return managedKey
+    }
+
+    /// The caller has already authenticated and rebound the backup.
+    func restore(_ backup: KeyExportService.ImportedBackup) throws {
+        try persist(material: backup.material, managedKey: backup.managedKey, record: backup.pairingRecord)
+    }
+
+    private static let insertionLock = NSLock()
+
+    private func persist(
+        material: ScopedKeyMaterial,
+        managedKey: ScopedManagedKey,
+        record: ScopedPairingRecord
+    ) throws {
+        Self.insertionLock.lock()
+        defer { Self.insertionLock.unlock() }
+        guard keyManager.hasPersistentScopedMetadataStore else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        let reference = material.reference
+        guard managedKey.reference == reference,
+              record.chat == reference.chat, record.keyID == reference.keyID,
+              keyManager.scopedKeys[reference] == nil else {
             throw EXTREMEError.invalidConfiguration
         }
 
-        // Persist the authenticated pairing transcript first. If any later
-        // operation fails, remove this record and any newly stored key material.
-        try pairingRecordStore.save(pairingRecord)
+        // Each insert rejects collisions independently. A crash can still leave
+        // partial state. Never treat a pre-existing item as ours to roll back.
+        try keyManager.requireUnusedScopedReference(reference)
+        try pairingRecordStore.insert(record)
         do {
-            try materialRepository.save(material)
+            try materialRepository.insert(material)
         } catch {
-            try? pairingRecordStore.delete(pairingID: pairing.result.pairingID)
+            do { try pairingRecordStore.rollbackInsertion(record) }
+            catch { throw EXTREMEError.persistenceUnavailable }
             throw error
         }
 
         do {
             try keyManager.addScopedKey(managedKey)
         } catch {
-            try? materialRepository.delete(for: material.reference)
-            try? pairingRecordStore.delete(pairingID: pairing.result.pairingID)
+            do {
+                // Keep the transcript for recovery if material cleanup fails.
+                try materialRepository.delete(for: reference)
+                try pairingRecordStore.rollbackInsertion(record)
+            } catch {
+                throw EXTREMEError.persistenceUnavailable
+            }
             throw error
         }
-
-        return managedKey
     }
 }

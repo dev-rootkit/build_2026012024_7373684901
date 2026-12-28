@@ -64,6 +64,30 @@ final class ScopedKeyMetadataRepository {
         return try loadAllUnlocked()
     }
 
+    /// Recheck disk under the same lock as the write, even for stale managers.
+    func insert(_ key: ScopedManagedKey) throws {
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
+        var keys = try loadAllUnlocked()
+        guard !keys.contains(where: { $0.reference == key.reference }) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        keys.append(key)
+        try write(keys)
+    }
+
+    func replace(_ previous: ScopedManagedKey, with updated: ScopedManagedKey) throws {
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
+        var keys = try loadAllUnlocked()
+        guard previous.reference == updated.reference,
+              let index = keys.firstIndex(of: previous) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        keys[index] = updated
+        try write(keys)
+    }
+
     func save(_ key: ScopedManagedKey) throws {
         Self.sharedLock.lock()
         defer { Self.sharedLock.unlock() }

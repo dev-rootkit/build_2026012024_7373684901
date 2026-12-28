@@ -67,7 +67,7 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
 
         XCTAssertEqual(managed.state.trust, .paired)
         XCTAssertFalse(manager.canEncrypt(in: chat, using: "registered-key"))
-        XCTAssertTrue(manager.canDecrypt(in: chat, using: "registered-key"))
+        XCTAssertFalse(manager.canDecrypt(in: chat, using: "registered-key"))
 
         let storedPairings = try pairingStore.loadAll()
         XCTAssertEqual(storedPairings.count, 1)
@@ -98,6 +98,7 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
             enteredFingerprint: storedPairings[0].fingerprint
         )
         XCTAssertTrue(manager.canEncrypt(in: chat, using: "registered-key"))
+        XCTAssertTrue(manager.canDecrypt(in: chat, using: "registered-key"))
         XCTAssertEqual(try pairingStore.loadAll().first?.status, .verified)
 
         let session = try ScopedConversationSession.open(
@@ -232,5 +233,118 @@ final class ScopedKeyRegistrationServiceTests: XCTestCase {
 
         XCTAssertThrowsError(try service.register(pairing, keyID: "same-key"))
         XCTAssertEqual(manager.scopedKeys.count, 1)
+    }
+
+    func testExistingKeychainItemSurvivesRegistrationAndRestore() throws {
+        let (manager, directory) = try makeManager()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)")
+        let materials = KeyMaterialRepository(store: store)
+        let records = try makePairingStore(at: directory)
+        let service = ScopedKeyRegistrationService(
+            keyManager: manager, materialRepository: materials, pairingRecordStore: records
+        )
+        let chat = try TelegramChatIdentity(accountID: 1, peerNamespace: .user, peerID: 2)
+        let pairing = try makePairing(chat: chat)
+        let id = pairing.conversationID.uuidString.lowercased()
+        let material = try pairing.makeKeyMaterial(keyID: id)
+        let original = Data(repeating: 0x37, count: 32)
+        try store.insert(original, for: material.reference)
+        defer { try? store.delete(for: material.reference) }
+
+        XCTAssertThrowsError(try service.register(pairing, keyID: id)) { error in
+            XCTAssertEqual(error as? EXTREMEError, .persistenceUnavailable)
+        }
+        XCTAssertEqual(try store.load(for: material.reference), original)
+        XCTAssertTrue(try records.loadAll().isEmpty)
+
+        let paired = try pairing.makeManagedKey(keyID: id)
+        var verified = paired.state
+        verified.trust = .verified
+        let backup = try KeyExportService.ImportedBackup(
+            material: material,
+            managedKey: ScopedManagedKey(reference: material.reference, state: verified, fingerprint: paired.fingerprint),
+            pairingRecord: pairing.makeRecord(keyID: id, status: .verified)
+        )
+        XCTAssertThrowsError(try service.restore(backup))
+        XCTAssertEqual(try store.load(for: material.reference), original)
+        XCTAssertTrue(try records.loadAll().isEmpty)
+        XCTAssertTrue(manager.scopedKeys.isEmpty)
+    }
+
+    func testInterruptedPairingCannotBeOverwrittenByAnotherTranscript() throws {
+        let (manager, directory) = try makeManager()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let records = try makePairingStore(at: directory)
+        let chat = try TelegramChatIdentity(accountID: 1, peerNamespace: .user, peerID: 2)
+        let orphan = try makePairing(chat: chat).makeRecord(keyID: "occupied")
+        try records.insert(orphan)
+        let materials = KeyMaterialRepository(store: KeychainKeyStore(service: "com.extreme.tests.\(UUID().uuidString)"))
+        let service = ScopedKeyRegistrationService(
+            keyManager: manager, materialRepository: materials, pairingRecordStore: records
+        )
+        XCTAssertThrowsError(try service.register(makePairing(chat: chat), keyID: "occupied"))
+        XCTAssertEqual(try records.loadAll(), [orphan])
+        XCTAssertTrue(manager.scopedKeys.isEmpty)
+    }
+
+    func testVerificationFailureLeavesKeyDisabledAndRetryable() throws {
+        let (manager, directory) = try makeManager()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let records = try makePairingStore(at: directory)
+        let chat = try TelegramChatIdentity(accountID: 1, peerNamespace: .user, peerID: 2)
+        let pairing = try makePairing(chat: chat)
+        let key = try pairing.makeManagedKey(keyID: "retry")
+        let record = try pairing.makeRecord(keyID: "retry")
+        try manager.addScopedKey(key)
+        try records.insert(record)
+        let verification = ScopedPairingVerificationService(keyManager: manager, pairingRecordStore: records)
+        let url = directory.appendingPathComponent("metadata-v2.json")
+        let original = try Data(contentsOf: url)
+        try Data([0]).write(to: url, options: .atomic)
+        func verify() throws {
+            try verification.verify(pairingID: record.pairingID, in: chat, enteredFingerprint: record.fingerprint)
+        }
+        XCTAssertThrowsError(try verify())
+        XCTAssertEqual(try records.loadAll().first?.status, .verified)
+        XCTAssertFalse(manager.canEncrypt(in: chat, using: "retry"))
+        XCTAssertFalse(manager.canDecrypt(in: chat, using: "retry"))
+        try original.write(to: url, options: .atomic)
+        try verify()
+        try verify()
+        XCTAssertTrue(manager.canEncrypt(in: chat, using: "retry"))
+        XCTAssertEqual(try records.loadAll().count, 1)
+    }
+
+    func testStaleManagerCannotReplaceRevokedMetadata() throws {
+        let (manager, directory) = try makeManager()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let chat = try TelegramChatIdentity(accountID: 1, peerNamespace: .user, peerID: 2)
+        let key = try makePairing(chat: chat).makeManagedKey(keyID: "existing")
+        try manager.addScopedKey(key)
+        let repository = try ScopedKeyMetadataRepository(
+            fileURL: directory.appendingPathComponent("metadata-v2.json"),
+            integrityKey: SymmetricKey(data: Data(repeating: 0x61, count: 32))
+        )
+        let other = KeyManager()
+        try other.restoreScoped(from: repository)
+        try other.revokeScopedKey(in: chat, keyID: "existing")
+        XCTAssertThrowsError(try manager.markScopedVerified(in: chat, keyID: "existing"))
+        XCTAssertFalse(manager.canEncrypt(in: chat, using: "existing"))
+        XCTAssertEqual(try repository.loadAll().first?.state.lifecycle, .revoked)
+    }
+
+    func testRollbackDoesNotRemoveUpdatedRecord() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let records = try makePairingStore(at: directory)
+        let chat = try TelegramChatIdentity(accountID: 1, peerNamespace: .user, peerID: 2)
+        let original = try makePairing(chat: chat).makeRecord(keyID: "changed")
+        try records.insert(original)
+        var updated = original
+        updated.status = .verified
+        try records.replace(original, with: updated)
+        XCTAssertThrowsError(try records.rollbackInsertion(original))
+        XCTAssertEqual(try records.loadAll(), [updated])
     }
 }

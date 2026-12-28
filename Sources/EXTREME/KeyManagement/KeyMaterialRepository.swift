@@ -16,6 +16,10 @@ final class KeyMaterialRepository {
         )
     }
 
+    func insert(_ material: ScopedKeyMaterial) throws {
+        try store.insert(material.secret, for: material.reference)
+    }
+
     /// Persists material under the composite identity's isolated v2 Keychain namespace.
     func save(_ material: ScopedKeyMaterial) throws {
         try store.save(material.secret, for: material.reference)

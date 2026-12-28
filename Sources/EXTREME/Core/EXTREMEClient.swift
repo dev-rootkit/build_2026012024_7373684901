@@ -591,28 +591,7 @@ public final class EXTREMEClient {
                 password: password,
                 destinationChat: destinationChat
             )
-            let reference = imported.material.reference
-            guard keyManager.scopedKeys[reference] == nil,
-                  !(try pairingRecordStore.loadAll().contains {
-                      $0.pairingID == imported.pairingRecord.pairingID
-                  }) else {
-                throw EXTREMEError.invalidConfiguration
-            }
-
-            try pairingRecordStore.save(imported.pairingRecord)
-            do {
-                try materialRepository.save(imported.material)
-            } catch {
-                try? pairingRecordStore.delete(pairingID: imported.pairingRecord.pairingID)
-                throw error
-            }
-            do {
-                try keyManager.addScopedKey(imported.managedKey)
-            } catch {
-                try? materialRepository.delete(for: reference)
-                try? pairingRecordStore.delete(pairingID: imported.pairingRecord.pairingID)
-                throw error
-            }
+            try keyRegistrationService.restore(imported)
 
             let state = imported.managedKey.state
             let status: EXTREMEKeyStatus

@@ -258,6 +258,16 @@ final class KeyManager {
         scopedMetadataRepository = repository
     }
 
+    func requireUnusedScopedReference(_ reference: ScopedChatKeyReference) throws {
+        guard let repository = scopedMetadataRepository else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        guard scopedKeys[reference] == nil,
+              !(try repository.loadAll().contains { $0.reference == reference }) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+    }
+
     func addScopedKey(_ key: ScopedManagedKey) throws {
         guard let repository = scopedMetadataRepository else {
             throw EXTREMEError.persistenceUnavailable
@@ -265,7 +275,7 @@ final class KeyManager {
         guard scopedKeys[key.reference] == nil else {
             throw EXTREMEError.invalidConfiguration
         }
-        try repository.save(key)
+        try repository.insert(key)
         scopedKeys[key.reference] = key
     }
 
@@ -317,7 +327,7 @@ final class KeyManager {
             state: state,
             fingerprint: existing.fingerprint
         )
-        try repository.save(updated)
+        try repository.replace(existing, with: updated)
         scopedKeys[reference] = updated
     }
 
@@ -353,7 +363,7 @@ final class KeyManager {
             state: state,
             fingerprint: existing.fingerprint
         )
-        try repository.save(updated)
+        try repository.replace(existing, with: updated)
         scopedKeys[reference] = updated
     }
 

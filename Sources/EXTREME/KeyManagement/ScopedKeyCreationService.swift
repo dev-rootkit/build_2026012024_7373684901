@@ -41,11 +41,12 @@ final class ScopedKeyCreationService {
             fingerprint: fingerprint
         )
 
-        try repository.save(material)
+        try repository.insert(material)
         do {
             try keyManager.addScopedKey(managedKey)
         } catch {
-            try? repository.delete(for: reference)
+            do { try repository.delete(for: reference) }
+            catch { throw EXTREMEError.persistenceUnavailable }
             throw error
         }
 

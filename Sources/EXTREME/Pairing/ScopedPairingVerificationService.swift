@@ -42,22 +42,19 @@ final class ScopedPairingVerificationService {
             throw EXTREMEError.keyNotFound
         }
 
-        // Make the KeyManager send gate authoritative first. If record persistence
-        // then fails, retry can safely finish the record without weakening the gate.
-        switch managedKey.state.trust {
-        case .paired:
-            try keyManager.markScopedVerified(in: chat, keyID: record.keyID)
-        case .verified:
-            break
-        default:
+        guard managedKey.state.trust == .paired || managedKey.state.trust == .verified else {
             throw EXTREMEError.keyNotVerified
         }
-
+        // Persist the transcript before enabling key access. On a failed second
+        // write the paired key stays disabled and verification can be retried.
         if record.status != .verified {
             var verifiedRecord = record
             verifiedRecord.status = .verified
             verifiedRecord.updatedAt = max(now, record.createdAt)
-            try pairingRecordStore.save(verifiedRecord)
+            try pairingRecordStore.replace(record, with: verifiedRecord)
+        }
+        if managedKey.state.trust == .paired {
+            try keyManager.markScopedVerified(in: chat, keyID: record.keyID)
         }
     }
 }

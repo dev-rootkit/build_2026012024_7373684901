@@ -57,6 +57,43 @@ final class ScopedPairingRecordStore {
         return try loadAllUnlocked()
     }
 
+    func insert(_ record: ScopedPairingRecord) throws {
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
+        var records = try loadAllUnlocked()
+        guard !records.contains(where: {
+            $0.pairingID == record.pairingID || ($0.chat == record.chat && $0.keyID == record.keyID)
+        }) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        records.append(record)
+        try write(records)
+    }
+
+    /// Never undo a concurrent change made after the initial insertion.
+    func rollbackInsertion(_ record: ScopedPairingRecord) throws {
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
+        var records = try loadAllUnlocked()
+        guard let index = records.firstIndex(of: record) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        records.remove(at: index)
+        try write(records)
+    }
+
+    func replace(_ previous: ScopedPairingRecord, with updated: ScopedPairingRecord) throws {
+        Self.sharedLock.lock()
+        defer { Self.sharedLock.unlock() }
+        var records = try loadAllUnlocked()
+        guard previous.pairingID == updated.pairingID,
+              let index = records.firstIndex(of: previous) else {
+            throw EXTREMEError.persistenceUnavailable
+        }
+        records[index] = updated
+        try write(records)
+    }
+
     func save(_ record: ScopedPairingRecord) throws {
         Self.sharedLock.lock()
         defer { Self.sharedLock.unlock() }
