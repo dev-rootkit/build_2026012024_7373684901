@@ -15,3 +15,13 @@
 **Next • Phase 2:** document direct and group routing, send completion and display states. Agree on the group envelope design before implementation. One recipient via Reply, verified personal pairing, no separate group key. Specify backward compatibility, lock behavior and test fixtures first. Then proceed through scoped identity, key lifecycle, receive and send integration in specification order.
 
 **Owner constraints:** English, text only, temporary triple tap on Chats, separate installation alongside Telegram, functionality before branding. Device target reported by owner is iPhone 11 Pro Max on iOS 27.3.1 with personal signing via Feather. No IPA build or upstream update until explicitly requested.
+
+## 2026-12-28 • Phase 2 direct profile and state design
+
+Added [CROSS_PLATFORM_PROTOCOL.md](CROSS_PLATFORM_PROTOCOL.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md) and Tests/EXTREMETests/DirectTextInteropTests.swift. No production code, client branch or CI configuration changed.
+
+Inspected MessageEnvelope and codec, EncryptionEngine and algorithm labels, ProtectedTextMessageService, both CE paths, ScopedConversationSession, PairingKeyAgreement, PairingFingerprint, KeyExportService and the fork facade. Followed ChatControllerNode through ChatControllerLoadDisplayNode and PendingMessageManager. Queue acceptance is synchronous. Final success needs message-specific tracking.
+
+Node 24.22.3 generated two direct fixtures and reopened both serialized transports with exact plaintext byte matches (ChaCha20-Poly1305 E and AES-256-GCM E+CE). Swift XCTest, app, CI and device tests were not run on Windows. The fixtures cover codec and AEAD, not full UI or pairing interoperability.
+
+Open: agree group context and cross-device identifiers before assigning a profile. No V3 selected. Keep the two CE spellings distinct until compatibility tests exist. Add pairing and portable restore fixtures later. Next implementation task is correlated completion and draft preservation for direct sends after checking Telegram message ID mapping.
