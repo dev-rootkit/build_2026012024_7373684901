@@ -25,3 +25,15 @@ Inspected MessageEnvelope and codec, EncryptionEngine and algorithm labels, Prot
 Node 24.22.3 generated two direct fixtures and reopened both serialized transports with exact plaintext byte matches (ChaCha20-Poly1305 E and AES-256-GCM E+CE). Swift XCTest, app, CI and device tests were not run on Windows. The fixtures cover codec and AEAD, not full UI or pairing interoperability.
 
 Open: agree group context and cross-device identifiers before assigning a profile. No V3 selected. Keep the two CE spellings distinct until compatibility tests exist. Add pairing and portable restore fixtures later. Next implementation task is correlated completion and draft preservation for direct sends after checking Telegram message ID mapping.
+
+## 2026-12-28 • Direct send completion (targeted integration)
+
+[Client change 4fb3eb3](https://github.com/dev-rootkit/EXTREME-Telegram-iOS/commit/4fb3eb371a1ab862feffc14e7763680fa016cda4) on extreme/integration. This addresses the confirmed acceptance/reset defect independently of the pending group profile. It does not complete the entire outbound phase.
+
+Inspected ChatControllerNode, ChatControllerLoadDisplayNode, PendingMessageManager, ApplyUpdateMessage, ChatTextInputPanelNode and Postbox Message flags. Changed the first three and added scripts/extreme-send.test.cjs. No envelope, stored data or key changes.
+
+The single protected text route now registers a delivery observer before enqueue. The manager carries the original outgoing correlation ID on single-message delivery. A matching final cloud event may clear only the same panel, draft revision, text, mode and peer. Synchronous refusal, empty enqueue results, diversion to scheduling and local failure retain input. A nil pending status alone does not imply success. Failure checks use local ID and Postbox Failed flags. Pending protected resubmission offers continued waiting or explicit detachment. Stopping observation does not cancel Telegram delivery. Check chat history before retrying.
+
+Verification on Windows: four static source assertions passed against in-memory production sources and via Node 24 on extracted source sections. Compared commit against 3dc35da (four paths only), then verified all four files on the branch by content. No Swift compiler, XCTest, simulator, device, CI or IPA run. Source assertions do not verify runtime ordering.
+
+Next checks on macOS/device: refused enqueue, delayed success, local failure and retry, short server response, simultaneous same-peer traffic, pending-processing events, edited drafts, chat switch and draft sync. Tracking lives in the current controller only. Reconciliation across restart and protected draft persistence remain open. No automatic retry. Group Reply remains disabled.
