@@ -59,3 +59,15 @@ Changed both copies of EXTREMEClient and EXTREMEConversationRegistry plus ChatCo
 Added SavedPairingScopeTests (three XCTest cases) and two source checks to scripts/extreme-send.test.cjs. Eight static assertions passed against full in-memory sources in a JavaScript harness on Windows. Verified all seven changed paths from published branches. Swift compilation, XCTest, simulator, device, CI and IPA were not run.
 
 Limitations: candidate metadata cannot guarantee a Keychain item exists until selection. Registry still holds one selected conversation per chat. Full PIN/Face ID lock enforcement and lifecycle invalidation are pending. Test relaunch, unavailable Keychain, same peer on two accounts, duplicate numeric IDs across namespaces, archive and revocation on device. Next inspect interrupted registration and restore across the three persistence layers without destructive cleanup.
+
+## 2026-12-28 • Phases 3–4 • Interrupted registration and restore
+
+[Package 02b4bff](https://github.com/dev-rootkit/build_2026012024_7373684901/commit/02b4bff8e7f852818259009e850d962d5fc0111e) and [client f3fcfc2](https://github.com/dev-rootkit/EXTREME-Telegram-iOS/commit/f3fcfc2801d470c5101b79254aa8234bf96560e6).
+
+Reviewed pairing construction, KeyExportService validation, KeyState, error mapping, scoped manager and registration tests. Updated EXTREMEClient, ScopedKeyRegistrationService, ScopedKeyCreationService, KeyMaterialRepository, KeychainKeyStore, KeyManager, ScopedKeyMetadataRepository, ScopedPairingRecordStore and ScopedPairingVerificationService in both trees.
+
+Pairing and authenticated import now share insertion logic. New scoped secrets use SecItemAdd without an update fallback. Existing pairing IDs, occupied chat/key references and stale metadata writes are rejected. Only a completed insert permits downstream rollback. Transcript rollback compares the original record. Cleanup failures surface as persistence errors. Verification writes the transcript first, so a failed second write leaves a previously paired key disabled and fingerprint verification can be retried after storage recovery. No wire or file schema changes.
+
+Added five cases in ScopedKeyRegistrationServiceTests covering an existing Keychain item during registration and restore, an orphan transcript, verification retry after metadata corruption, stale writes after revocation and rollback after record modification. Corrected the paired versus verified read expectation. Static checks examined call ordering, insert-only secret creation, import delegation and matching source copies. Verified 10 package paths and 9 client paths against the published branches. Windows lacked swift and swiftc. No XCTest, Apple Keychain runtime, CI, device or IPA run.
+
+Limits: these checks are collision guards and in-process coordination. A crash can still leave partial state. Existing conflicts block the affected registration without deleting or adopting orphaned material. No cross-process transaction or automatic repair. Next add a read-only consistency report across the three stores and verify interrupted operations on macOS before relying on recovery.
