@@ -71,3 +71,12 @@ Pairing and authenticated import now share insertion logic. New scoped secrets u
 Added five cases in ScopedKeyRegistrationServiceTests covering an existing Keychain item during registration and restore, an orphan transcript, verification retry after metadata corruption, stale writes after revocation and rollback after record modification. Corrected the paired versus verified read expectation. Static checks examined call ordering, insert-only secret creation, import delegation and matching source copies. Verified 10 package paths and 9 client paths against the published branches. Windows lacked swift and swiftc. No XCTest, Apple Keychain runtime, CI, device or IPA run.
 
 Limits: these checks are collision guards and in-process coordination. A crash can still leave partial state. Existing conflicts block the affected registration without deleting or adopting orphaned material. No cross-process transaction or automatic repair. Next add a read-only consistency report across the three stores and verify interrupted operations on macOS before relying on recovery.
+
+## 2026-12-28 • Full integration build attempt 13
+
+[GitHub Actions run 52201638087](https://github.com/dev-rootkit/EXTREME-Telegram-iOS/actions/runs/52201638087) finished with failure. Both jobs were cancelled before runner assignment. The jobs API recorded runner_id 0, no steps, creation 01:21:32 UTC and cancellation 01:36:32 UTC. No build logs were available. The precise cancellation cause was not reported.
+
+- Telegram client f3fcfc2, branch extreme/integration. CI-only commit b2595b9 on ci/extreme-f3fcfc2-20261228 changed only the workflow. Unsigned release_arm64 build job 161424553753 did not reach checkout or compilation.
+- Swift package main at 05fdcb0. Job 161424553504 did not execute swift test. Zero tests executed, no compiler verdict, no IPA.
+- versions.json pins macOS 27, Xcode 27.1 and Bazel 9.2.0. Xcode 27.1 was not listed in the inspected standard macOS 26 ARM64 runner manifest. Confirm the installed toolchain on an assigned runner before changing pins. This was not an observed compiler or Xcode selection failure.
+- Next gate: run the package tests and full client build on an available compatible macOS runner. Device validation, group Reply, lock, full backups and privacy checks are outstanding. No production source changes in this attempt.
