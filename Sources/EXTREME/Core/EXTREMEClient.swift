@@ -121,10 +121,45 @@ public struct EXTREMEKeyInfo: Equatable {
     }
 }
 
+/// Metadata only. Opening a selection still validates the Keychain material.
+public struct EXTREMESavedPairing {
+    public let pairingID: UUID
+    public let fingerprint: String
+    public let canEncrypt: Bool
+
+    static func candidates(
+        in chat: TelegramChatIdentity,
+        records: [ScopedPairingRecord],
+        keys: [ScopedChatKeyReference: ScopedManagedKey]
+    ) throws -> [EXTREMESavedPairing] {
+        var result: [EXTREMESavedPairing] = []
+        for record in records where record.chat == chat && record.status == .verified {
+            let reference = try ScopedChatKeyReference(chat: chat, keyID: record.keyID)
+            guard let key = keys[reference], key.reference == reference,
+                  key.state.canDecrypt else { continue }
+            result.append(EXTREMESavedPairing(
+                pairingID: record.pairingID,
+                fingerprint: record.fingerprint,
+                canEncrypt: key.state.canEncrypt
+            ))
+        }
+        return result.sorted {
+            if $0.canEncrypt != $1.canEncrypt { return $0.canEncrypt }
+            return $0.pairingID.uuidString < $1.pairingID.uuidString
+        }
+    }
+}
+
 /// Opaque handle for a verified conversation. Callers cannot choose its key ID
 /// or shared cryptographic conversation identifier.
 public final class EXTREMEConversation {
     fileprivate let session: ScopedConversationSession
+
+    public func matches(accountID: Int64, peerNamespace: EXTREMEPeerNamespace, peerID: Int64) -> Bool {
+        let chat = self.session.chat
+        return chat.accountID == accountID && chat.peerID == peerID &&
+            chat.peerNamespace.rawValue == peerNamespace.rawValue
+    }
 
     fileprivate init(session: ScopedConversationSession) {
         self.session = session
@@ -390,6 +425,27 @@ public final class EXTREMEClient {
                 in: chat,
                 enteredFingerprint: fingerprint,
                 now: now
+            )
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
+    /// Lists authenticated candidates for explicit user selection. No implicit
+    /// session registration, legacy numeric lookup or "first key wins" policy.
+    public func savedPairings(
+        accountID: Int64,
+        peerNamespace: EXTREMEPeerNamespace,
+        peerID: Int64
+    ) throws -> [EXTREMESavedPairing] {
+        self.pairingStateLock.lock()
+        defer { self.pairingStateLock.unlock() }
+        do {
+            let chat = try Self.makeIdentity(
+                accountID: accountID, peerNamespace: peerNamespace, peerID: peerID
+            )
+            return try EXTREMESavedPairing.candidates(
+                in: chat, records: pairingRecordStore.loadAll(), keys: keyManager.scopedKeys
             )
         } catch {
             throw Self.map(error)

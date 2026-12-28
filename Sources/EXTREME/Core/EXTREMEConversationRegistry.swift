@@ -37,7 +37,8 @@ public final class EXTREMEConversationRegistry {
         peerNamespace: EXTREMEPeerNamespace,
         peerID: Int64
     ) throws {
-        guard accountID > 0, peerID != 0 else {
+        guard accountID > 0, peerID != 0,
+              conversation.matches(accountID: accountID, peerNamespace: peerNamespace, peerID: peerID) else {
             throw EXTREMEClientError.invalidIdentity
         }
         let key = ChatKey(
